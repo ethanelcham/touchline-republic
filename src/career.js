@@ -1,0 +1,473 @@
+// ---------- career.js : career state, calendar, fixtures, cup, transfers, finances, youth, board, seasons ----------
+'use strict';
+(function(){
+const {R,clamp,fmtMoney}=TR; const D=TR.Data, Wd=TR.World;
+const KEY='tr_career_v1';
+let G=null;
+const CUP_WEEKS={1:9,2:13,3:18,4:23,5:28,6:36}; // round -> week (1 prelim,2 R32,3 R16,4 QF,5 SF,6 Final)
+const CUP_NAMES={1:'Preliminary round',2:'Round of 32',3:'Round of 16',4:'Quarter-final',5:'Semi-final',6:'Final'};
+const LEAGUE_START=6, SEASON_WEEKS=37;
+const WINDOWS=[[1,5],[20,23]];
+const INJ=['hamstring strain','twisted ankle','calf strain','knee ligament damage','groin strain','bruised ribs','thigh strain','concussion','back spasm','broken toe','shoulder knock','torn hamstring'];
+
+// ---------- helpers ----------
+const club=id=>G.clubs.find(c=>c.id===id);
+const P=id=>G.players[id];
+const me=()=>club(G.userClubId);
+function dateOf(week, day){ // day 0=Mon..6=Sun; season starts Mon 6 Jul of G.year
+  const d=new Date(Date.UTC(G.year,6,6)); d.setUTCDate(d.getUTCDate()+(week-1)*7+(day||0)); return d; }
+function fmtDate(d){ return d.toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}); }
+function windowOpen(){ return WINDOWS.some(w=>G.week>=w[0]&&G.week<=w[1]); }
+function squad(c){ return c.squad.map(id=>G.players[id]).filter(Boolean); }
+function wageBill(c){ return squad(c).reduce((s,p)=>s+(p.onLoanFrom&&p.loanWagePct!=null? p.wage*p.loanWagePct/100 : p.wage),0); }
+function say(subj, body, opts){ const m=Object.assign({id:TR.uid(), week:G.week, season:G.year, subj, body, read:false, from:'Club secretary'}, opts||{}); G.inbox.unshift(m); if(G.inbox.length>250) G.inbox.length=250; return m; }
+function news(txt){ G.news.unshift({week:G.week, season:G.year, txt}); if(G.news.length>120) G.news.length=120; }
+
+// ---------- new career ----------
+function newCareer(o){
+  const W=Wd.generate(o.seed||20261126);
+  G={ v:1, year:2026, week:1, stage:'mid', userClubId:o.clubId, manager:{name:o.name||'The Gaffer', joined:2026, rep:o.mrep||40, games:0, w:0,d:0,l:0, trophies:[], clubs:[o.clubId]},
+    clubs:W.clubs, players:W.players, free:W.free, fixtures:[], cup:{round:0, alive:[], ties:[]}, inbox:[], news:[], history:[], transfers:[],
+    training:{focus:'balanced', intensity:2, indiv:{}}, scouting:{known:{}, assign:[], budget:0, reports:[]}, shortlist:[], fin:null, board:null, difficulty:o.difficulty==null?1:o.difficulty, halfLen:o.halfLen||240, sacked:false, uid:0, settings:{} };
+  for(const c of G.clubs){ c.lineup=null; c.duties=new Array(11).fill('S'); c.points=0; }
+  for(const p of Object.values(G.players)) initStats(p);
+  const u=me(); u.lineup=Wd.pickLineup(u,G.players);
+  setupSeason(true);
+  say(`Welcome to ${u.name}`, `<p>The board of ${u.name} welcomes you as the new manager.</p><p>${u.name} play at ${u.stadium} (capacity ${u.cap.toLocaleString()}). The club was founded in ${u.founded} and are known as ${u.nick}.</p><p><b>Board expectation:</b> ${G.board.expectText}.</p><p>Your transfer budget is <b>${fmtMoney(G.fin.transferBudget)}</b> and the weekly wage budget is <b>${fmtMoney(G.fin.wageBudget)}</b>. The transfer window is open until the end of pre-season (week 5) and again in January.</p><p>Set your tactics, check the squad and press <b>Continue</b> to move through the season. On match days you can play the game yourself, watch it, or quick-sim it.</p>`, {from:'Chairman'});
+  save(); return G;
+}
+function initStats(p){ p.stats={apps:0,goals:0,assists:0,ratSum:0,clean:0,yel:0,red:0,motm:0,mins:0}; if(!p.career) p.career={apps:0,goals:0}; if(!p.form) p.form=[]; if(p.fit==null) p.fit=100; if(p.susp==null) p.susp=0; }
+
+// ---------- season setup ----------
+function roundRobin(ids){ const n=ids.length; const arr=ids.slice(); const rounds=[];
+  for(let r=0;r<n-1;r++){ const pairs=[]; for(let i=0;i<n/2;i++){ const a=arr[i], b=arr[n-1-i]; pairs.push(r%2===0? [a,b]:[b,a]); } rounds.push(pairs); arr.splice(1,0,arr.pop()); }
+  return rounds; }
+function setupSeason(first){
+  G.fixtures=[]; G.week=1; G.stage='mid';
+  for(let d=0;d<3;d++){
+    const ids=R.shuffle(G.clubs.filter(c=>c.div===d).map(c=>c.id));
+    const rr=roundRobin(ids); const all=rr.concat(rr.map(r=>r.map(([a,b])=>[b,a])));
+    all.forEach((pairs,i)=>pairs.forEach(([h,a])=>G.fixtures.push({id:TR.uid(), week:LEAGUE_START+i, day:5, comp:'L', div:d, h, a, res:null})));
+  }
+  // cup prelim: div 1 + 2
+  const lower=R.shuffle(G.clubs.filter(c=>c.div>0).map(c=>c.id));
+  G.cup={round:1, alive:G.clubs.map(c=>c.id), ties:[], winners:[], log:{}};
+  for(let i=0;i<lower.length;i+=2) G.fixtures.push({id:TR.uid(), week:CUP_WEEKS[1], day:2, comp:'C', round:1, h:lower[i], a:lower[i+1], res:null});
+  // board + finances
+  const u=me();
+  const divClubs=G.clubs.filter(c=>c.div===u.div).map(c=>({c, s:Wd.clubStrength(c,G.players)})).sort((a,b)=>b.s-a.s);
+  const rank=divClubs.findIndex(x=>x.c===u)+1;
+  let target, expectText;
+  if(u.div===0){ if(rank<=2){target=2;expectText='Challenge for the Premier Division title (top 2)';} else if(rank<=6){target=6;expectText='Finish in the top half (top 6)';} else if(rank<=11){target=11;expectText='A comfortable mid-table finish (11th or better)';} else {target=14;expectText='Avoid relegation (14th or better)';} }
+  else { if(rank<=3){target=2;expectText='Win promotion (top 2)';} else if(rank<=7){target=6;expectText='Push for promotion (top 6)';} else if(rank<=12){target=11;expectText='Mid-table (11th or better)';} else {target=14;expectText='Avoid relegation (14th or better)';} }
+  const prevConf = G.board? G.board.conf : 60;
+  G.board={target, expectText, conf: first?60: clamp(prevConf*0.5+35,30,80), predicted:rank, warned:false};
+  const bill=wageBill(u);
+  const prevSeasonFin = G.fin;
+  G.fin={ transferBudget: Math.max(0, Math.round(u.balance*(first?0.35:0.4)/10000)*10000), wageBudget: Math.round(bill*1.08/100)*100, inc:{gate:0,tv:0,spons:0,prize:0,sales:0}, exp:{wages:0,fees:0,scout:0,facil:0}, hist: [] , ticket:[6,9,14][2-u.div] };
+  if(prevSeasonFin && prevSeasonFin.hist) G.fin.hist = prevSeasonFin.hist.slice(-60);
+  for(const c of G.clubs){ if(c.id!==G.userClubId) c.tac.formation = c.tac.formation||'4-4-2'; c.form=[]; }
+  for(const p of Object.values(G.players)) p.ovS=D.overall(p);
+  // knowledge: own squad full
+  for(const id of u.squad) G.scouting.known[id]=100;
+}
+// ---------- standings ----------
+function table(div){
+  const rows={}; for(const c of G.clubs.filter(c=>c.div===div)) rows[c.id]={id:c.id,p:0,w:0,d:0,l:0,gf:0,ga:0,pts:0,form:[]};
+  for(const f of G.fixtures){ if(f.comp!=='L'||f.div!==div||!f.res) continue; const h=rows[f.h], a=rows[f.a]; if(!h||!a) continue; const {hs,as}=f.res;
+    h.p++; a.p++; h.gf+=hs; h.ga+=as; a.gf+=as; a.ga+=hs;
+    if(hs>as){ h.w++; a.l++; h.pts+=3; h.form.push('W'); a.form.push('L'); } else if(hs<as){ a.w++; h.l++; a.pts+=3; h.form.push('L'); a.form.push('W'); } else { h.d++; a.d++; h.pts++; a.pts++; h.form.push('D'); a.form.push('D'); } }
+  return Object.values(rows).sort((x,y)=> y.pts-x.pts || (y.gf-y.ga)-(x.gf-x.ga) || y.gf-x.gf || club(x.id).name.localeCompare(club(y.id).name));
+}
+function position(cid){ const c=club(cid); return table(c.div).findIndex(r=>r.id===cid)+1; }
+
+// ---------- lineups ----------
+function validateUserLineup(){
+  const u=me(); if(!u.lineup){ u.lineup=Wd.pickLineup(u,G.players); return []; }
+  const issues=[]; const avail=p=>p && p.clubId===u.id && !p.inj && !(p.susp>0);
+  u.lineup.xi = u.lineup.xi.map(id=> (G.players[id] && G.players[id].clubId===u.id)? id : null);
+  u.lineup.xi.forEach((id,i)=>{ const p=G.players[id]; if(!p) issues.push({slot:i, msg:'Empty slot'}); else if(!avail(p)) issues.push({slot:i, pid:id, msg:`${p.last} is ${p.inj?'injured':'suspended'}`}); });
+  u.lineup.bench = u.lineup.bench.filter(id=>avail(G.players[id]) && !u.lineup.xi.includes(id));
+  return issues;
+}
+function autoFixLineup(){ const u=me(); const F=D.FORMATIONS[u.tac.formation]; const used=new Set(u.lineup.xi.filter(id=>{const p=G.players[id]; return p&&p.clubId===u.id&&!p.inj&&!(p.susp>0);}));
+  u.lineup.xi=u.lineup.xi.map((id,i)=>{ const p=G.players[id]; if(p&&p.clubId===u.id&&!p.inj&&!(p.susp>0)) return id; const pos=F[i][0];
+    const cand=squad(u).filter(q=>!used.has(q.id)&&!q.inj&&!(q.susp>0)&&((pos==='GK')===(q.pos==='GK'))).sort((a,b)=>D.overall(b,pos)-D.overall(a,pos))[0]; if(cand){ used.add(cand.id); u.lineup.bench=u.lineup.bench.filter(x=>x!==cand.id); return cand.id; } return null; });
+  const bench=squad(u).filter(q=>!used.has(q.id)&&!q.inj&&!(q.susp>0)&&!u.lineup.bench.includes(q.id)).sort((a,b)=>D.overall(b)-D.overall(a));
+  while(u.lineup.bench.length<9 && bench.length) u.lineup.bench.push(bench.shift().id);
+}
+function lineupFor(c){ if(c.id===G.userClubId){ validateUserLineup(); autoFixLineup(); return {xi:c.lineup.xi.filter(Boolean), bench:c.lineup.bench.slice(0,9)}; } return Wd.pickLineup(c,G.players); }
+function aiTactics(c, oppC){ // light adaptation
+  const t=Object.assign({},c.tac); if(!oppC) return t; const s1=Wd.clubStrength(c,G.players), s2=Wd.clubStrength(oppC,G.players);
+  if(s1-s2>4) t.mentality=Math.min(5,c.tac.mentality+1); else if(s2-s1>4) t.mentality=Math.max(1,c.tac.mentality-1); return t; }
+
+// ---------- advancing ----------
+function nextUserFixture(){ return G.fixtures.filter(f=>!f.res && (f.h===G.userClubId||f.a===G.userClubId)).sort((a,b)=>a.week-b.week||a.day-b.day)[0]; }
+function fixturesThisWeek(){ return G.fixtures.filter(f=>f.week===G.week); }
+// advance until a user match day or the end of one week. returns {matchday:fixture} or {week:true}
+function advance(){
+  if(G.sacked) return {sacked:true};
+  for(let guard=0; guard<4; guard++){
+    if(G.stage==='mid' || G.stage==='wkd'){
+      const day = G.stage==='mid'? 2 : 5;
+      const fx=fixturesThisWeek().filter(f=>f.day===day && !f.res);
+      const mine=fx.find(f=>f.h===G.userClubId||f.a===G.userClubId);
+      if(mine) return {matchday:mine};
+      for(const f of fx) playSim(f);
+      if(day===2 && fx.length && fx[0].comp==='C') afterCupRound(fx[0].round);
+      if(day===5 && fixturesThisWeek().some(f=>f.comp==='C'&&f.day===5)) {}
+      G.stage = G.stage==='mid'? 'wkd' : 'end';
+      continue;
+    }
+    if(G.stage==='end'){
+      // cup final played at weekend of week 36 handled as day 5 cup fixture
+      const cupW = fixturesThisWeek().filter(f=>f.comp==='C' && f.day===5);
+      if(cupW.length && cupW.every(f=>f.res)) afterCupRound(cupW[0].round);
+      weekly();
+      if(G.week>=SEASON_WEEKS){ seasonEnd(); save(); return {seasonEnd:true}; }
+      G.week++; G.stage='mid'; save(); return {week:true};
+    }
+  }
+  return {week:true};
+}
+function finishUserMatch(f, res){ applyResult(f, res); const day=f.day; const fx=fixturesThisWeek().filter(x=>x.day===day && !x.res); for(const x of fx) playSim(x);
+  if(f.comp==='C' && day===2) afterCupRound(f.round);
+  G.stage = day===2? 'wkd' : 'end'; save(); }
+function simTeam(c, oppC){ const lu=lineupFor(c); return {players:lu.xi.map(id=>G.players[id]), bench:lu.bench.map(id=>G.players[id]), tac: c.id===G.userClubId? c.tac : aiTactics(c,oppC), lu}; }
+function playSim(f){ const h=club(f.h), a=club(f.a); const th=simTeam(h,a), ta=simTeam(a,h); const res=TR.Sim.simulate(th,ta,{needWinner:f.comp==='C', neutral:f.comp==='C'&&f.round===6}); applyResult(f,res); }
+function applyResult(f, res){
+  f.res={hs:res.hs, as:res.as, pens:res.pens||null, motm:res.motm, ev:(res.events||[]).filter(e=>['goal','red','pen','inj','yellow','sub'].includes(e.type)).map(e=>({t:e.type,s:e.team,m:e.min,n:e.name||'',a:e.aname||null,pid:e.pid})), st:res.stats? res.stats.map(s=>({poss:s.poss,shots:s.shots,onT:s.onT,corners:s.corners||0})):null, played:!!res.played};
+  const h=club(f.h), a=club(f.a);
+  const isUser = f.h===G.userClubId||f.a===G.userClubId;
+  // player updates
+  const involved=new Set();
+  for(const k in res.ps){ const r=res.ps[k]; const p=G.players[k]; if(!p) continue; involved.add(p.id);
+    if(r.mins>0){ p.stats.apps++; p.career.apps++; p.stats.goals+=r.goals; p.career.goals+=r.goals; p.stats.assists+=r.assists; p.stats.ratSum+=r.rating; p.stats.mins+=r.mins; if(r.clean&&r.mins>=60) p.stats.clean++; if(res.motm==p.id) p.stats.motm++;
+      p.form.push(r.rating); if(p.form.length>5) p.form.shift();
+      const drain = r.energy!=null && res.played ? (1-r.energy)*100*0.9 : r.mins/90*(26-p.a.sta/8);
+      p.fit = Math.round(clamp(p.fit - drain*0.85, 25, 100)); p.sharp=clamp((p.sharp||70)+8,0,100);
+      p.mor = clamp(p.mor + (r.rating>=7.5?3:r.rating<6?-2:0), 5, 100); }
+    if(r.yel){ p.stats.yel++; p.yc=(p.yc||0)+1; if(p.yc%5===0){ p.susp=(p.susp||0)+1; if(p.clubId===G.userClubId) say(`${p.last} suspended`, `<p>${p.first} ${p.last} has picked up his ${p.yc}th yellow card of the season and will miss the next match.</p>`,{from:'VFA'}); } }
+    if(r.red){ p.stats.red++; const n=R.i(1,3); p.susp=(p.susp||0)+n+1; if(p.clubId===G.userClubId) say(`${p.last} sent off`, `<p>${p.first} ${p.last} has been banned for ${n} match${n>1?'es':''} after his red card.</p>`,{from:'VFA'}); }
+    if(r.injured && !p.inj){ injure(p, true); }
+  }
+  // suspensions served
+  for(const c of [h,a]) for(const p of squad(c)){ if(p.susp>0 && !involved.has(p.id)) p.susp--; }
+  // morale + form for clubs
+  const hw=res.hs>res.as || (res.pens&&res.pens.h>res.pens.a), aw=res.as>res.hs || (res.pens&&res.pens.a>res.pens.h);
+  for(const [c,win,draw] of [[h,hw,!hw&&!aw],[a,aw,!hw&&!aw]]){ c.form=(c.form||[]); c.form.push(win?'W':draw?'D':'L'); if(c.form.length>6) c.form.shift();
+    for(const p of squad(c)){ p.mor=clamp(p.mor+(win?4:draw?0:-4)*(involved.has(p.id)?1:0.5),5,100); } }
+  // money: gate to home club
+  const att = Math.round(Math.min(h.cap, h.cap*clamp(0.5+h.rep/220+(f.comp==='C'?0.1:0)+((h.form||[]).slice(-3).filter(x=>x==='W').length*0.04)+R.r(-0.05,0.05),0.25,1)));
+  f.res.att=att; const ticket=[14,9,6][h.div]; const gate=att*ticket;
+  h.balance+=gate; if(f.comp==='C'){ h.balance+=25000; a.balance+=25000; }
+  if(h.id===G.userClubId){ G.fin.inc.gate+=gate; if(f.comp==='C') G.fin.inc.prize+=25000; }
+  if(a.id===G.userClubId && f.comp==='C') G.fin.inc.prize+=25000;
+  // manager + board
+  if(isUser){
+    const mine = f.h===G.userClubId? 0:1; const gf=mine?res.as:res.hs, ga=mine?res.hs:res.as; const won = mine? aw:hw;
+    G.manager.games++; if(gf>ga||won&&gf===ga) G.manager.w++; else if(gf===ga) G.manager.d++; else G.manager.l++;
+    const u=me(), o=mine?h:a; const su=Wd.clubStrength(u,G.players), so=Wd.clubStrength(o,G.players);
+    const expPts = clamp(1.35 + (su-so)*0.12 + (mine===0?0.25:-0.15), 0.2, 2.6);
+    const pts = gf>ga?3:gf===ga?1:0;
+    let delta = (pts-expPts)*2.2; if(f.comp==='C'){ delta = won? 2 : -2*(f.round>=3?0.5:1.5); if(won&&f.round===6) delta=20; }
+    G.board.conf = clamp(G.board.conf+delta, 0, 100);
+    const oName=o.name; const line = `${club(f.h).name} ${res.hs}-${res.as} ${club(f.a).name}${res.pens?` (pens ${res.pens.h}-${res.pens.a})`:''}`;
+    news(line);
+  }
+}
+function injure(p, inMatch){ const w = clamp(Math.round(R.r(1,4)*p.prone*(R.chance(0.15)?3:1)),1,20); p.inj=w; p.injName=R.pick(INJ); p.fit=Math.min(p.fit,70);
+  if(p.clubId===G.userClubId) say(`Injury: ${p.first} ${p.last}`, `<p>${p.first} ${p.last} has suffered a <b>${p.injName}</b> ${inMatch?'in the match':'in training'} and is expected to be out for <b>${w} week${w>1?'s':''}</b>.</p>`,{from:'Physio'}); }
+function afterCupRound(round){
+  const ties=G.fixtures.filter(f=>f.comp==='C'&&f.round===round); if(!ties.length||!ties.every(f=>f.res)) return;
+  if(G.cup.round>round) return;
+  const winners=ties.map(f=>{ const r=f.res; const hw = r.hs>r.as || (r.hs===r.as && r.pens && r.pens.h>r.pens.a); return hw? f.h : f.a; });
+  const losers=ties.map(f=>{ const r=f.res; const hw = r.hs>r.as || (r.hs===r.as && r.pens && r.pens.h>r.pens.a); return hw? f.a : f.h; });
+  if(losers.includes(G.userClubId)) say(`Crown Cup exit`, `<p>${me().name} are out of the Crown Cup at the ${CUP_NAMES[round].toLowerCase()} stage.</p>`,{from:'VFA'});
+  if(round===6){ const w=winners[0]; G.cup.winner=w; G.cup.runnerUp=losers[0]; club(w).balance+=1000000; club(losers[0]).balance+=400000; news(`${club(w).name} win the Crown Cup!`);
+    if(w===G.userClubId){ G.fin.inc.prize+=1000000; G.manager.trophies.push(`${G.year}/${(G.year+1)%100} Crown Cup`); G.board.conf=clamp(G.board.conf+15,0,100); say('Crown Cup winners!', `<p>You have won the Crown Cup! The board is delighted and the trophy has been added to the cabinet. Prize money of ${fmtMoney(1000000)} has been paid.</p>`,{from:'Chairman'}); }
+    G.cup.round=7; return; }
+  let pool = winners.slice();
+  if(round===1) pool = pool.concat(G.clubs.filter(c=>c.div===0).map(c=>c.id));
+  R.shuffle(pool); const nr=round+1; G.cup.round=nr;
+  for(let i=0;i<pool.length;i+=2) G.fixtures.push({id:TR.uid(), week:CUP_WEEKS[nr], day: nr===6?5:2, comp:'C', round:nr, h:pool[i], a:pool[i+1], res:null});
+  const mine=G.fixtures.find(f=>f.comp==='C'&&f.round===nr&&(f.h===G.userClubId||f.a===G.userClubId));
+  if(mine){ const o=club(mine.h===G.userClubId?mine.a:mine.h); say(`Crown Cup draw: ${CUP_NAMES[nr]}`, `<p>The ${CUP_NAMES[nr].toLowerCase()} draw has been made. ${me().name} will ${mine.h===G.userClubId&&nr<6?'host':'face'} <b>${o.name}</b> (${TR.World.DIV_NAMES[o.div]}) in week ${CUP_WEEKS[nr]}${nr===6?' at the National Stadium':''}.</p>`,{from:'VFA'}); }
+}
+
+// ---------- weekly processing ----------
+function weekly(){
+  const u=me();
+  const intensity=G.training.intensity; const focus=G.training.focus;
+  for(const c of G.clubs){
+    const isU=c.id===G.userClubId; const fac=c.facilities;
+    const inten = isU? intensity : 2;
+    for(const p of squad(c)){
+      if(p.inj>0){ p.inj--; if(p.inj===0 && isU) say(`${p.last} back in training`, `<p>${p.first} ${p.last} has recovered from his ${p.injName}.</p>`,{from:'Physio'}); p.fit=Math.min(p.fit,75); }
+      p.fit = clamp(p.fit + [30,24,17][inten-1] + fac, 0, 100);
+      p.sharp = clamp((p.sharp||70) - 3, 30, 100);
+      // morale drift and playing time
+      p.mor = clamp(p.mor + (65-p.mor)*0.06, 5, 100);
+      if(!p.inj && R.chance(0.0035*p.prone*[0.6,1,1.7][inten-1])) injure(p,false);
+      develop(p, c, isU? focus : 'balanced', inten, isU? G.training.indiv[p.id] : null);
+    }
+    // AI balance: TV + sponsorship - wages
+    const tv=[60000,22000,7000][c.div], spons=Math.round(c.rep*[900,450,200][c.div]);
+    const wages=wageBill(c); const facil = c.facilities*3000 + c.youth*2000;
+    c.balance += tv + spons - wages - facil;
+    if(isU){ G.fin.inc.tv+=tv; G.fin.inc.spons+=spons; G.fin.exp.wages+=wages; G.fin.exp.facil+=facil; }
+  }
+  // scouting
+  for(const a of G.scouting.assign){ a.weeks--; }
+  const done=G.scouting.assign.filter(a=>a.weeks<=0); G.scouting.assign=G.scouting.assign.filter(a=>a.weeks>0);
+  for(const a of done){ if(a.pid){ const p=G.players[a.pid]; if(!p) continue; G.scouting.known[p.id]=100; say(`Scout report: ${p.first} ${p.last}`, scoutReport(p), {from:'Chief scout', pid:p.id}); }
+    else if(a.pos){ const list=searchPlayers({pos:a.pos, maxAge:a.maxAge||40, notClub:G.userClubId}).filter(p=>!G.scouting.known[p.id]||G.scouting.known[p.id]<100).map(p=>({p, s:(D.overall(p)+ (p.pot-D.overall(p))*0.5)/Math.max(1,Math.log10(D.valueOf(p)+10))})).sort((x,y)=>y.s-x.s).slice(0,6);
+      list.forEach(x=>G.scouting.known[x.p.id]=Math.max(G.scouting.known[x.p.id]||0,75));
+      say(`Scouting: best value ${a.pos}s`, `<p>Our scouts have watched ${a.pos==='ST'?'strikers':a.pos+'s'} around the country. These stood out:</p><ul>${list.map(x=>`<li><a href="#" data-pid="${x.p.id}">${x.p.first} ${x.p.last}</a>, ${x.p.age}, ${clubName(x.p.clubId)}, current ${D.overall(x.p)}, value ${fmtMoney(D.valueOf(x.p))}</li>`).join('')}</ul>`,{from:'Chief scout'}); } }
+  // transfers & AI
+  if(windowOpen()){ aiTransfers(); aiBidsForUser(); }
+  else if(R.chance(0.06)) aiBidsForUser(true);
+  aiFreeAgents();
+  // youth intake
+  if(G.week===30) youthIntake();
+  // contract warnings
+  if(G.week===26){ const exp=squad(u).filter(p=>p.yrs<=1 && !p.onLoanFrom); if(exp.length) say('Contracts expiring', `<p>These players' contracts end this season. Open a player to offer a new deal, or they will leave for free in the summer:</p><ul>${exp.map(p=>`<li><a href="#" data-pid="${p.id}">${p.first} ${p.last}</a> (${p.pos}, ${p.age}, ovr ${D.overall(p)})</li>`).join('')}</ul>`); }
+  // unhappy players
+  for(const p of squad(u)){ if(p.mor<25 && !p.unhappyMsg && D.overall(p)>=60){ p.unhappyMsg=true; say(`${p.last} unhappy`, `<p>${p.first} ${p.last} is unhappy with his situation at the club (morale ${Math.round(p.mor)}). More playing time or a new contract would help. If nothing changes he may ask to leave.</p>`,{from:'Assistant manager', pid:p.id}); } if(p.mor>50) p.unhappyMsg=false; }
+  // board checks every 4 weeks
+  if(G.week>LEAGUE_START+3 && G.week%4===0){ const pos=position(u.id); const t=G.board.target; G.board.conf=clamp(G.board.conf + clamp((t-pos)*0.8,-6,5),0,100);
+    if(G.board.conf<25 && !G.board.warned){ G.board.warned=true; say('A word from the board', `<p>The board is concerned about results. We sit ${ordinal(pos)} and the target is ${ordinal(t)} or better. Things must improve quickly.</p>`,{from:'Chairman'}); }
+    if(G.board.conf>=35) G.board.warned=false; }
+  if(G.board.conf<8 && G.week>12 && position(u.id) > G.board.target+3){ sack(); }
+  // finance history
+  G.fin.hist.push({w:G.week, y:G.year, bal:u.balance});
+  if(G.fin.hist.length>80) G.fin.hist.shift();
+  // pre-season friendlies for sharpness
+  if(G.week<LEAGUE_START) for(const p of squad(u)) p.sharp=clamp(p.sharp+6,0,100);
+}
+function ordinal(n){ const s=['th','st','nd','rd'], v=n%100; return n+(s[(v-20)%10]||s[v]||s[0]); }
+function clubName(id){ const c=club(id); return c? c.name : 'Free agent'; }
+const FOCUS = { balanced:null, attacking:['sho','dri','pas','cmp'], defending:['tck','mrk','hea','str'], physical:['pac','acc','sta','str'], technical:['pas','vis','dri','cmp'], goalkeeping:['gk'] };
+function develop(p, c, focus, inten, indiv){
+  const ov=D.overall(p); const gap=p.pot-ov; const age=p.age;
+  let ageF = age<=19?1.15: age<=21?1.0: age<=23?0.75: age<=26?0.4: age<=29?0.12: -(age-29)*0.22;
+  let pts;
+  if(ageF>0){ const play = clamp((p.form.length? 0.6:0.3) + (p.stats.mins/(Math.max(1,G.week-LEAGUE_START+1)*90))*0.6, 0.3, 1.2); pts = 0.85*ageF*clamp(gap/6,0,1.3)*(0.75+0.13*inten)*(0.8+c.facilities*0.07)*play; }
+  else pts = 0.85*ageF;
+  p.dev=(p.dev||0)+pts;
+  while(Math.abs(p.dev)>=1){
+    const sgn=Math.sign(p.dev); p.dev-=sgn;
+    let keys;
+    if(sgn<0) keys = R.chance(0.7)? ['pac','acc','sta','str'] : D.ATTRS.filter(k=>k!=='gk');
+    else { const w=D.POS_W[p.pos]; keys=Object.keys(w); const f=FOCUS[focus]; if(f && R.chance(0.5)) keys=f.filter(k=>p.pos==='GK'?true:k!=='gk'); if(indiv && R.chance(0.5)) keys=[indiv]; }
+    const k=R.pick(keys); p.a[k]=clamp(p.a[k]+sgn,1,99);
+  }
+}
+function scoutReport(p){
+  const ov=D.overall(p); const st=n=>'&#9733;'.repeat(Math.max(1,Math.round(n)))+'&#9734;'.repeat(Math.max(0,5-Math.round(n)));
+  const u=me(); const myBest = squad(u).filter(q=>q.pos===p.pos).map(q=>D.overall(q)).sort((a,b)=>b-a)[0]||40;
+  const curS=clamp((ov-myBest)/4+3,0.5,5), potS=clamp((p.pot-myBest)/4+3,0.5,5);
+  const rec = ov>=myBest+2 ? 'Would walk into our first team. Recommend signing.' : p.pot>=myBest+4 && p.age<=22 ? 'One for the future: could become a first-team player.' : ov>=myBest-3 ? 'Decent squad option.' : 'Not good enough for us.';
+  return `<p><b>${p.first} ${p.last}</b> (${p.pos}, ${p.age}, ${clubName(p.clubId)})</p><p>Current ability: ${st(curS)}<br>Potential: ${st(potS)}</p><p>Strengths: ${topAttrs(p,3,true)}. Weaknesses: ${topAttrs(p,2,false)}.</p><p>Value about ${fmtMoney(D.valueOf(p))}, earning ${fmtMoney(p.wage)} a week, contract ${p.yrs} more season${p.yrs===1?'':'s'}.</p><p><b>Verdict:</b> ${rec}</p><p><a href="#" data-pid="${p.id}">Open player</a></p>`;
+}
+function topAttrs(p,n,best){ const ks=D.ATTRS.filter(k=>p.pos==='GK'||k!=='gk').sort((a,b)=>best? p.a[b]-p.a[a] : p.a[a]-p.a[b]).slice(0,n); return ks.map(k=>D.ATTR_NAMES[k].toLowerCase()).join(', '); }
+
+// ---------- transfers ----------
+function inXI(p){ const c=club(p.clubId); if(!c) return false; const lu=c.id===G.userClubId&&c.lineup? c.lineup : Wd.pickLineup(c,G.players); return lu.xi.includes(p.id); }
+function askingPrice(p){ const v=D.valueOf(p); const c=club(p.clubId); if(!c) return 0; let k = inXI(p)? 1.35 : 1.0; if(p.listed) k=0.85; if(p.yrs<=1) k*=0.8; if(squad(c).length<=18) k*=1.3; return Math.round(v*k/5000)*5000; }
+function wageDemand(p, toClub){ const base=D.wageFor(p); const from=club(p.clubId); const rf = toClub? clamp(1 + ((from?from.rep:40)-toClub.rep)/120, 0.85, 1.3) : 1; return Math.round(base*rf*(p.age>=30?0.9:1)*1.1/10)*10; }
+function interested(p, toClub){ const from=club(p.clubId); const ov=D.overall(p); if(!from) return true; if(toClub.rep < from.rep-22 && ov>=60) return false; if(toClub.div>from.div+1) return false; return true; }
+// user offer to buy
+function makeBid(pid, fee){
+  const p=P(pid), u=me(); const from=club(p.clubId);
+  if(!windowOpen()) return {ok:false, msg:'The transfer window is closed.'};
+  if(!from) return {ok:false,msg:'Free agent: offer a contract instead.'};
+  if(fee>G.fin.transferBudget) return {ok:false, msg:`That is over your transfer budget (${fmtMoney(G.fin.transferBudget)}).`};
+  const ask=askingPrice(p);
+  if(squad(from).length<=17) return {ok:false, msg:`${from.name} won't sell: their squad is too thin.`};
+  if(fee>=ask) return {ok:true, accepted:true, msg:`${from.name} accept your bid of ${fmtMoney(fee)}. Now agree personal terms.`};
+  if(fee>=ask*0.75) return {ok:true, counter:ask, msg:`${from.name} reject ${fmtMoney(fee)} but would accept ${fmtMoney(ask)}.`};
+  return {ok:false, msg:`${from.name} reject the bid out of hand. They value him at about ${fmtMoney(ask)}.`};
+}
+function personalTerms(pid, wage, yrs){ const p=P(pid), u=me(); if(!interested(p,u)) return {ok:false, msg:`${p.first} ${p.last} isn't interested in joining ${u.name}.`};
+  const dem=wageDemand(p,u); if(wage<dem*0.95) return {ok:false, counter:dem, msg:`${p.last} wants at least ${fmtMoney(dem)} a week.`};
+  if(wageBill(u)-(p.clubId===u.id?p.wage:0)+wage > G.fin.wageBudget) return {ok:false, msg:`That would take the wage bill over your budget (${fmtMoney(G.fin.wageBudget)}/wk). Free up wages or move money from the transfer budget.`};
+  return {ok:true}; }
+function completeTransfer(pid, toId, fee, wage, yrs, loan){
+  const p=P(pid); const from=club(p.clubId), to=club(toId);
+  if(from){ from.squad=from.squad.filter(x=>x!==pid); from.balance+=fee; if(from.lineup){ from.lineup.xi=from.lineup.xi.map(x=>x===pid?null:x); from.lineup.bench=from.lineup.bench.filter(x=>x!==pid); } }
+  else G.free=G.free.filter(x=>x!==pid);
+  to.squad.push(pid); to.balance-=fee; p.clubId=toId; p.listed=false; p.loanList=false;
+  if(loan){ p.onLoanFrom=from?from.id:null; p.loanWagePct=loan; } else { p.onLoanFrom=null; p.loanWagePct=null; p.wage=wage||p.wage; p.yrs=yrs||p.yrs; }
+  p.mor=clamp(p.mor+10,5,100); p.num=0; Wd.assignNumbers(to,G.players);
+  if(toId===G.userClubId){ G.fin.transferBudget-=fee; G.fin.exp.fees+=fee; G.scouting.known[pid]=100; if(to.lineup) to.lineup.bench.push(pid); }
+  if(from&&from.id===G.userClubId){ G.fin.transferBudget+=Math.round(fee*0.8); G.fin.inc.sales+=fee; }
+  G.transfers.unshift({season:G.year, week:G.week, pid, name:p.first+' '+p.last, from:from?from.id:null, to:toId, fee, loan:!!loan});
+  news(`${loan?'Loan':'Transfer'}: ${p.first} ${p.last} ${from?'from '+from.name:'(free agent)'} to ${to.name}${loan?'':fee?' for '+fmtMoney(fee):' on a free'}.`);
+}
+function loanRequest(pid, pct){ const p=P(pid), u=me(), from=club(p.clubId); if(!windowOpen()) return {ok:false,msg:'The transfer window is closed.'}; if(!from) return {ok:false,msg:'Free agents sign permanently.'};
+  if(inXI(p) && !p.loanList) return {ok:false, msg:`${from.name} won't loan out a first-team player.`};
+  if(!interested(p,u)) return {ok:false, msg:`${p.last} doesn't want to join ${u.name}.`};
+  const need = p.loanList? 50 : 75; if(pct<need) return {ok:false, counter:need, msg:`${from.name} want you to pay at least ${need}% of his wages.`};
+  if(wageBill(u)+p.wage*pct/100 > G.fin.wageBudget) return {ok:false,msg:'Not enough room in the wage budget.'};
+  completeTransfer(pid, u.id, 0, 0, 0, pct); return {ok:true, msg:`${p.first} ${p.last} joins on loan until the end of the season.`}; }
+function signFree(pid, wage, yrs){ const r=personalTerms(pid,wage,yrs); if(!r.ok) return r; completeTransfer(pid, G.userClubId, 0, wage, yrs, 0); return {ok:true,msg:'Signed.'}; }
+function renewContract(pid, wage, yrs){ const p=P(pid); const dem=Math.round(D.wageFor(p)*(p.mor<40?1.25:1.05)*(p.age>=31?0.9:1)/10)*10; if(p.mor<20) return {ok:false,msg:`${p.last} refuses to talk about a new contract.`};
+  if(wage<dem*0.95) return {ok:false, counter:dem, msg:`${p.last} wants ${fmtMoney(dem)} a week.`}; if(p.age>=32 && yrs>2) return {ok:false,msg:'At his age he only expects up to 2 years. Offer fewer years.'};
+  if(wageBill(me())-p.wage+wage>G.fin.wageBudget) return {ok:false,msg:'That would break the wage budget.'};
+  p.wage=wage; p.yrs=yrs; p.mor=clamp(p.mor+12,5,100); return {ok:true,msg:`${p.last} signs a new ${yrs}-year deal at ${fmtMoney(wage)}/wk.`}; }
+function releasePlayer(pid){ const p=P(pid), u=me(); const cost=Math.round(p.wage*52*p.yrs*0.5); if(u.balance<cost) return {ok:false,msg:'Not enough money to pay him off.'};
+  u.balance-=cost; G.fin.exp.fees+=cost; u.squad=u.squad.filter(x=>x!==pid); if(u.lineup){ u.lineup.xi=u.lineup.xi.map(x=>x===pid?null:x); u.lineup.bench=u.lineup.bench.filter(x=>x!==pid); }
+  if(p.onLoanFrom){ const c=club(p.onLoanFrom); c.squad.push(pid); p.clubId=c.id; p.onLoanFrom=null; return {ok:true,msg:`${p.last} returns to ${c.name}.`}; }
+  p.clubId=null; G.free.push(pid); p.yrs=0; return {ok:true,msg:`${p.last} released (pay-off ${fmtMoney(cost)}).`}; }
+function aiNeed(c){ // weakest position relative to formation
+  const lu=Wd.pickLineup(c,G.players); const F=D.FORMATIONS[c.tac.formation]; let worst=null,ws=1e9; lu.xi.forEach((id,i)=>{ const p=G.players[id]; const s=p?D.overall(p,F[i][0]):0; if(s<ws){ws=s;worst=F[i][0];} }); return {pos:worst, ovr:ws}; }
+function aiTransfers(){
+  const n=R.i(2,5);
+  for(let k=0;k<n;k++){
+    const buyer=R.pick(G.clubs.filter(c=>c.id!==G.userClubId && c.balance>200000));
+    if(!buyer) break; const need=aiNeed(buyer);
+    const pool=Object.values(G.players).filter(p=>p.pos===need.pos && p.clubId!==buyer.id && p.clubId!==G.userClubId && D.overall(p)>need.ovr+2 && !p.onLoanFrom && (!p.clubId || club(p.clubId).rep<=buyer.rep+5));
+    if(!pool.length) continue; const p=R.pick(pool.sort((a,b)=>D.valueOf(a)-D.valueOf(b)).slice(0,8));
+    const fee = p.clubId? askingPrice(p) : 0; if(fee>buyer.balance*0.5) continue;
+    if(p.clubId && squad(club(p.clubId)).length<=19) continue;
+    completeTransfer(p.id, buyer.id, fee, wageDemand(p,buyer), R.i(1,4), 0);
+    while(squad(buyer).length>28){ const worst=squad(buyer).sort((a,b)=>D.overall(a)-D.overall(b))[0]; buyer.squad=buyer.squad.filter(x=>x!==worst.id); worst.clubId=null; G.free.push(worst.id); }
+  }
+}
+function aiBidsForUser(outsideWindow){
+  const u=me(); const sq=squad(u).filter(p=>!p.onLoanFrom);
+  const cand=sq.filter(p=>p.listed || R.chance(0.04*(D.overall(p)/60)));
+  for(const p of cand){
+    if(outsideWindow && !p.listed) continue;
+    if(!R.chance(p.listed?0.45:0.25)) continue;
+    const buyers=G.clubs.filter(c=>c.id!==u.id && c.balance>D.valueOf(p)*0.9 && aiNeed(c).ovr < D.overall(p));
+    if(!buyers.length) continue; const b=R.pick(buyers);
+    const fee=Math.round(D.valueOf(p)*R.r(p.listed?0.75:0.9, p.listed?1.05:1.3)/5000)*5000;
+    if(G.inbox.some(m=>m.bid && m.bid.pid===p.id && !m.bid.done)) continue;
+    say(`Bid for ${p.last}: ${fmtMoney(fee)}`, `<p><b>${b.name}</b> (${TR.World.DIV_NAMES[b.div]}) have offered <b>${fmtMoney(fee)}</b> for ${p.first} ${p.last} (${p.pos}, ${p.age}, ovr ${D.overall(p)}, value ${fmtMoney(D.valueOf(p))}).</p>${outsideWindow?'<p>The window is closed, so if you accept he will move when it reopens... the VFA has granted a special registration, so the deal can go through now.</p>':''}`, {from:b.name, bid:{pid:p.id, club:b.id, fee, done:false}});
+  }
+}
+function answerBid(msgId, action, counterFee){
+  const m=G.inbox.find(x=>x.id===msgId); if(!m||!m.bid||m.bid.done) return {ok:false,msg:'This offer is no longer open.'};
+  const p=P(m.bid.pid); const b=club(m.bid.club);
+  if(p.clubId!==G.userClubId){ m.bid.done=true; return {ok:false,msg:'He is no longer at the club.'}; }
+  if(action==='reject'){ m.bid.done=true; m.bid.result='Rejected'; p.mor=clamp(p.mor-(p.listed?6:2),5,100); return {ok:true,msg:'Bid rejected.'}; }
+  if(action==='accept'){ m.bid.done=true; m.bid.result='Accepted'; completeTransfer(p.id, b.id, m.bid.fee, wageDemand(p,b), R.i(2,4), 0); return {ok:true,msg:`${p.last} joins ${b.name} for ${fmtMoney(m.bid.fee)}.`}; }
+  if(action==='counter'){ const max=D.valueOf(p)*R.r(1.1,1.45); if(counterFee<=max && b.balance>counterFee){ m.bid.done=true; m.bid.result='Accepted counter'; completeTransfer(p.id,b.id,counterFee,wageDemand(p,b),R.i(2,4),0); return {ok:true,msg:`${b.name} agree to pay ${fmtMoney(counterFee)}. ${p.last} has left.`}; } m.bid.done=true; m.bid.result='Talks ended'; return {ok:false,msg:`${b.name} walk away from the deal.`}; }
+}
+function aiFreeAgents(){ for(const c of G.clubs){ if(c.id===G.userClubId) continue; if(squad(c).length>=22) continue; const need=aiNeed(c); const fa=G.free.map(id=>G.players[id]).filter(p=>p.pos===need.pos||R.chance(0.2)).sort((a,b)=>D.overall(b)-D.overall(a))[0]; if(fa) completeTransfer(fa.id, c.id, 0, D.wageFor(fa), R.i(1,2), 0); } }
+function searchPlayers(f){
+  const out=[]; for(const id in G.players){ const p=G.players[id]; if(f.notClub && p.clubId===f.notClub) continue; if(f.club!=null && p.clubId!==f.club) continue;
+    if(f.pos && p.pos!==f.pos) continue; if(f.maxAge && p.age>f.maxAge) continue; if(f.minAge && p.age<f.minAge) continue;
+    if(f.free && p.clubId) continue; if(f.listed && !(p.listed||p.loanList)) continue; if(f.div!=null && f.div!=='' && (!p.clubId || club(p.clubId).div!==+f.div)) continue;
+    if(f.maxVal && D.valueOf(p)>f.maxVal) continue; if(f.name && !(p.first+' '+p.last).toLowerCase().includes(f.name.toLowerCase())) continue;
+    if(f.minOvr){ const k=knowledge(p); const est=D.overall(p) + (k<100? Math.round((p.id%7-3)*(100-k)/40):0); if(est<f.minOvr) continue; }
+    out.push(p); }
+  return out; }
+function knowledge(p){ if(p.clubId===G.userClubId) return 100; const k=G.scouting.known[p.id]; if(k!=null) return k; const c=club(p.clubId); if(!c) return 30; return c.div===me().div? 45 : 20; }
+function scout(pid){ const cost=[5000,3500,2000][me().div]; if(G.scouting.assign.some(a=>a.pid===pid)) return {ok:false,msg:'Already being scouted.'}; if(G.scouting.assign.length>=4) return {ok:false,msg:'All 4 scouts are busy.'}; me().balance-=cost; G.fin.exp.scout+=cost; G.scouting.assign.push({pid, weeks:2}); return {ok:true,msg:`Scout sent (cost ${fmtMoney(cost)}). Report in 2 weeks.`}; }
+function scoutPos(pos,maxAge){ const cost=[12000,8000,5000][me().div]; if(G.scouting.assign.length>=4) return {ok:false,msg:'All 4 scouts are busy.'}; me().balance-=cost; G.fin.exp.scout+=cost; G.scouting.assign.push({pos,maxAge,weeks:3}); return {ok:true,msg:`Scouts are searching for ${pos}s (cost ${fmtMoney(cost)}). Report in 3 weeks.`}; }
+
+// ---------- youth ----------
+function youthIntake(){
+  for(const c of G.clubs){
+    const isU=c.id===G.userClubId; const n=isU? 3+Math.floor(c.youth/2)+R.i(0,1) : R.i(1,3);
+    const base=[44,38,33][c.div]+c.youth*2.5; const got=[];
+    for(let i=0;i<n;i++){ const p=D.makePlayer(R.pick(['GK','CB','CB','FB','DM','CM','CM','AM','W','W','ST','ST']), base+R.gauss(0,4), R.i(16,17)); p.pot=clamp(D.overall(p)+R.i(10,32)+c.youth*2,0,95); if(R.chance(0.04+c.youth*0.01)) p.pot=clamp(p.pot+R.i(8,14),0,96);
+      p.wage=Math.round(D.wageFor(p)*0.5/10)*10; p.yrs=3; p.clubId=c.id; initStats(p); G.players[p.id]=p; c.squad.push(p.id); got.push(p); }
+    Wd.assignNumbers(c,G.players);
+    if(isU){ got.forEach(p=>G.scouting.known[p.id]=100); say('Youth intake', `<p>This year's youth intake has joined the squad:</p><ul>${got.map(p=>`<li><a href="#" data-pid="${p.id}">${p.first} ${p.last}</a>, ${p.age}, ${p.pos}. Current ${D.overall(p)}, the youth coach rates his potential ${p.pot>=75?'<b>very highly</b>':p.pot>=65?'highly':p.pot>=55?'as decent':'as limited'}.</li>`).join('')}</ul><p>Release the ones you don't want from their player screen.</p>`,{from:'Head of youth'}); }
+    else while(squad(c).length>30){ const w=squad(c).sort((a,b)=>D.overall(a)-D.overall(b))[0]; c.squad=c.squad.filter(x=>x!==w.id); w.clubId=null; G.free.push(w.id); }
+  }
+}
+
+// ---------- board / sacking ----------
+function sack(){ G.sacked=true; const u=me();
+  const offers=R.shuffle(G.clubs.filter(c=>c.id!==u.id && c.rep<u.rep-5)).slice(0,3).map(c=>c.id);
+  G.jobOffers=offers;
+  say('You have been sacked', `<p>The board of ${u.name} has decided to end your time as manager. Thank you for your efforts.</p><p>${offers.length?'A few clubs have been in touch about the job openings: see the Club screen.':''}</p>`,{from:'Chairman'}); save(); }
+function takeJob(cid){ const c=club(cid); G.userClubId=cid; G.sacked=false; G.manager.clubs.push(cid); G.jobOffers=null; c.lineup=Wd.pickLineup(c,G.players); c.duties=c.duties||new Array(11).fill('S');
+  const divClubs=G.clubs.filter(x=>x.div===c.div).map(x=>({c:x, s:Wd.clubStrength(x,G.players)})).sort((a,b)=>b.s-a.s); const rank=divClubs.findIndex(x=>x.c===c)+1;
+  G.board={target:Math.min(14,rank+2), expectText:`Finish ${ordinal(Math.min(14,rank+2))} or better`, conf:55, predicted:rank, warned:false};
+  G.fin.transferBudget=Math.round(c.balance*0.3/10000)*10000; G.fin.wageBudget=Math.round(wageBill(c)*1.08/100)*100; G.fin.inc={gate:0,tv:0,spons:0,prize:0,sales:0}; G.fin.exp={wages:0,fees:0,scout:0,facil:0}; G.fin.hist=[];
+  for(const id of c.squad) G.scouting.known[id]=100;
+  say(`Welcome to ${c.name}`, `<p>You are the new manager of ${c.name}. The board wants: <b>${G.board.expectText}</b>.</p>`,{from:'Chairman'}); save(); }
+
+// ---------- season end ----------
+function seasonEnd(){
+  const u=me(); const summary={season:G.year, tables:[], champions:[], promoted:[], relegated:[], cup:G.cup.winner||null, cupRunner:G.cup.runnerUp||null, awards:[], userPos:position(u.id), userDiv:u.div};
+  const tabs=[0,1,2].map(d=>table(d));
+  tabs.forEach((t,d)=>{ summary.tables.push(t.map(r=>({id:r.id,pts:r.pts,gd:r.gf-r.ga}))); summary.champions.push(t[0].id); });
+  // prize money
+  tabs.forEach((t,d)=>t.forEach((r,i)=>{ const c=club(r.id); const prize=Math.round([3000000,900000,300000][d]*(1-i/20)); c.balance+=prize; if(c.id===u.id) G.fin.inc.prize+=prize; }));
+  // awards
+  for(let d=0;d<3;d++){ const ps=Object.values(G.players).filter(p=>p.clubId && club(p.clubId).div===d);
+    const ts=ps.slice().sort((a,b)=>b.stats.goals-a.stats.goals)[0]; const pl=ps.filter(p=>p.stats.apps>=15).sort((a,b)=>b.stats.ratSum/b.stats.apps-a.stats.ratSum/a.stats.apps)[0];
+    const yg=ps.filter(p=>p.stats.apps>=10&&p.age<=21).sort((a,b)=>b.stats.ratSum/b.stats.apps-a.stats.ratSum/a.stats.apps)[0];
+    summary.awards.push({div:d, top:ts?{id:ts.id,name:ts.first+' '+ts.last,club:ts.clubId,goals:ts.stats.goals}:null, pots:pl?{id:pl.id,name:pl.first+' '+pl.last,club:pl.clubId,avg:+(pl.stats.ratSum/pl.stats.apps).toFixed(2)}:null, young:yg?{id:yg.id,name:yg.first+' '+yg.last,club:yg.clubId}:null}); }
+  // promotion / relegation
+  const moves=[]; for(let d=0;d<2;d++){ const down=tabs[d].slice(-2).map(r=>r.id), up=tabs[d+1].slice(0,2).map(r=>r.id); down.forEach(id=>moves.push([id,d+1])); up.forEach(id=>moves.push([id,d])); summary.relegated.push(down); summary.promoted.push(up); }
+  // board verdict
+  const pos=summary.userPos; const t=G.board.target; let verdict;
+  const champs = tabs[u.div][0].id===u.id; if(champs) G.manager.trophies.push(`${G.year}/${(G.year+1)%100} ${TR.World.DIV_NAMES[u.div]} champions`);
+  const promoted = u.div>0 && tabs[u.div].slice(0,2).some(r=>r.id===u.id); const relegated = u.div<2 && tabs[u.div].slice(-2).some(r=>r.id===u.id);
+  if(promoted) G.manager.trophies.push(`${G.year}/${(G.year+1)%100} Promoted from ${TR.World.DIV_NAMES[u.div]}`);
+  if(pos<=t){ verdict=`The board is pleased: you finished ${ordinal(pos)} against a target of ${ordinal(t)}.`; G.board.conf=clamp(G.board.conf+15,0,100); }
+  else { verdict=`The board is disappointed: you finished ${ordinal(pos)} against a target of ${ordinal(t)}.`; G.board.conf=clamp(G.board.conf-(pos-t)*4,0,100); }
+  if(relegated) G.board.conf=clamp(G.board.conf-15,0,100);
+  summary.verdict=verdict; G.history.unshift(summary);
+  for(const [id,d] of moves){ const c=club(id); c.div=d; }
+  // reputation drift
+  for(const c of G.clubs){ const tgt=[80,60,44][c.div]; const p=tabs.findIndex(tt=>tt.some(r=>r.id===c.id)); c.rep=clamp(Math.round(c.rep+(tgt-c.rep)*0.15+(p>=0? (8-tabs[p].findIndex(r=>r.id===c.id))*0.3:0)),20,98); }
+  // players: aging, contracts, retirement, loans
+  const retired=[], left=[];
+  for(const id in G.players){ const p=G.players[id];
+    p.age++; p.yc=0; p.susp=0; p.inj=0; p.fit=100; p.unhappyMsg=false;
+    p.hist=p.hist||[]; if(p.stats.apps) p.hist.push({s:G.year, c:p.clubId, apps:p.stats.apps, g:p.stats.goals, r:+(p.stats.ratSum/p.stats.apps).toFixed(2)});
+    if(p.hist.length>12) p.hist.shift();
+    initStats(p); p.form=[];
+    if(p.onLoanFrom){ const from=club(p.onLoanFrom), cur=club(p.clubId); if(cur) cur.squad=cur.squad.filter(x=>x!==p.id); if(from){ from.squad.push(p.id); p.clubId=from.id; } p.onLoanFrom=null; p.loanWagePct=null; if(cur && cur.lineup){ cur.lineup.xi=cur.lineup.xi.map(x=>x===p.id?null:x); cur.lineup.bench=cur.lineup.bench.filter(x=>x!==p.id); } }
+    const ovr=D.overall(p);
+    const retP = p.age>=38?1 : p.age>=35? 0.45 : p.age>=33? 0.15*(ovr<60?2:1) : 0;
+    if(R.chance(retP)){ retired.push(p); continue; }
+    if(p.clubId){ p.yrs--; if(p.yrs<=0){ const c=club(p.clubId); if(c.id!==G.userClubId && R.chance(0.6) && p.age<33){ p.yrs=R.i(1,3); p.wage=D.wageFor(p); } else { left.push(p); } } }
+    p.pot=Math.max(p.pot, ovr);
+  }
+  for(const p of retired){ const c=club(p.clubId); if(c){ c.squad=c.squad.filter(x=>x!==p.id); if(c.lineup){ c.lineup.xi=c.lineup.xi.map(x=>x===p.id?null:x); c.lineup.bench=c.lineup.bench.filter(x=>x!==p.id);} } else G.free=G.free.filter(x=>x!==p.id); p.retired=true; delete G.players[p.id]; delete G.scouting.known[p.id]; }
+  for(const p of left){ const c=club(p.clubId); if(!c) continue; c.squad=c.squad.filter(x=>x!==p.id); if(c.lineup){ c.lineup.xi=c.lineup.xi.map(x=>x===p.id?null:x); c.lineup.bench=c.lineup.bench.filter(x=>x!==p.id);} p.clubId=null; p.yrs=0; G.free.push(p.id); }
+  const myRet=retired.filter(p=>p.wasMine), myLeft=left.filter(p=>p.clubId===null);
+  // free agent pool upkeep
+  G.free=G.free.filter(id=>G.players[id]); while(G.free.length>140){ const id=G.free.shift(); delete G.players[id]; }
+  for(let i=0;i<20;i++){ const p=D.makePlayer(R.pick(D.POSITIONS), R.r(35,60)); p.clubId=null; p.yrs=0; initStats(p); G.players[p.id]=p; G.free.push(p.id); }
+  // AI clubs refill squads
+  for(const c of G.clubs){ if(c.id===G.userClubId) continue; let guard=0; while(squad(c).length<22 && guard++<10){ const need=aiNeed(c); const q=[48,40,34][c.div]+c.rep*0.12; const fa=G.free.map(id=>G.players[id]).filter(p=>p.pos===need.pos && D.overall(p)>=q-6).sort((a,b)=>D.overall(b)-D.overall(a))[0]; if(fa) completeTransfer(fa.id,c.id,0,D.wageFor(fa),R.i(1,3),0); else { const np=D.makePlayer(need.pos||'CM', q+R.gauss(0,3), R.i(18,24)); np.clubId=c.id; initStats(np); G.players[np.id]=np; c.squad.push(np.id); } } Wd.assignNumbers(c,G.players); c.tac.formation = R.chance(0.15)? R.pick(Object.keys(D.FORMATIONS)) : c.tac.formation; }
+  // inbox summary
+  say(`Season ${G.year}/${(G.year+1)%100} review`, `<p>${verdict}</p><p><b>Champions:</b> ${summary.champions.map((id,d)=>`${TR.World.DIV_NAMES[d]}: ${club(id).name}`).join('; ')}.</p><p><b>Crown Cup:</b> ${summary.cup?club(summary.cup).name:'-'}.</p><p><b>Promoted:</b> ${summary.promoted.map(a=>a.map(id=>club(id).name).join(', ')).join(' | ')}<br><b>Relegated:</b> ${summary.relegated.map(a=>a.map(id=>club(id).name).join(', ')).join(' | ')}</p>${myLeft.length?`<p>Out of contract and gone: ${myLeft.map(p=>p.first+' '+p.last).join(', ')}.</p>`:''}${retired.length?`<p>${retired.length} players retired across the country.</p>`:''}`,{from:'Chairman'});
+  if(u.div!==summary.userDiv) say(u.div<summary.userDiv?'Promoted!':'Relegated', u.div<summary.userDiv? `<p>${u.name} will play in the ${TR.World.DIV_NAMES[u.div]} next season. Congratulations!</p>`:`<p>${u.name} drop to the ${TR.World.DIV_NAMES[u.div]}. The board expects an immediate response.</p>`,{from:'Chairman'});
+  G.year++;
+  setupSeason(false);
+  say('New season', `<p>Welcome to the ${G.year}/${(G.year+1)%100} season. Board expectation: <b>${G.board.expectText}</b>. Transfer budget ${fmtMoney(G.fin.transferBudget)}, wage budget ${fmtMoney(G.fin.wageBudget)}/wk. The window is open until week 5.</p>`,{from:'Chairman'});
+  validateUserLineup(); autoFixLineup();
+}
+
+// ---------- finance helpers ----------
+function moveBudget(toWages, amount){ // amount in transfer crowns
+  if(toWages){ if(amount>G.fin.transferBudget) return false; G.fin.transferBudget-=amount; G.fin.wageBudget+=Math.round(amount/40); }
+  else { const w=Math.round(amount/40); if(G.fin.wageBudget-w < wageBill(me())) return false; G.fin.wageBudget-=w; G.fin.transferBudget+=amount; }
+  return true; }
+function upgrade(kind){ const u=me(); const lvl=u[kind]; if(lvl>=5) return {ok:false,msg:'Already at the top level.'}; const cost=Math.round((kind==='facilities'?600000:400000)*Math.pow(1.8,lvl-1)); if(u.balance<cost+200000) return {ok:false,msg:`Costs ${fmtMoney(cost)}: the club can't afford it right now.`}; if(G.board.conf<45) return {ok:false,msg:'The board will not approve spending until results improve.'};
+  u.balance-=cost; G.fin.exp.facil+=cost; G.fin.transferBudget=Math.max(0,G.fin.transferBudget-cost*0.5); u[kind]++; return {ok:true,msg:`${kind==='facilities'?'Training facilities':'Youth academy'} upgraded to level ${u[kind]} (cost ${fmtMoney(cost)}).`}; }
+
+// ---------- save ----------
+function save(){ if(!G) return; G.uid=TR.getUid(); try{ localStorage.setItem(KEY, JSON.stringify(G)); return true; }catch(e){ console.error('save failed', e); if(TR.UI&&TR.UI.toast) TR.UI.toast('Could not save to browser storage: export your save!'); return false; } }
+function load(){ const s=localStorage.getItem(KEY); if(!s) return null; G=JSON.parse(s); TR.setUid(Math.max(G.uid||0, TR.getUid())); return G; }
+function hasSave(){ try{ return !!localStorage.getItem(KEY); }catch(e){ return false; } }
+function exportSave(){ save(); const blob=new Blob([JSON.stringify(G)],{type:'application/json'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`TouchlineRepublic_${me().short}_${G.year}_w${G.week}.json`; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();},500); }
+function importSave(text){ const g=JSON.parse(text); if(!g || !g.clubs || !g.players || !g.userClubId) throw new Error('bad save'); G=g; TR.setUid(Math.max(G.uid||0,TR.getUid())); save(); }
+function deleteSave(){ localStorage.removeItem(KEY); G=null; }
+
+TR.Career={ get G(){return G;}, newCareer, load, save, hasSave, exportSave, importSave, deleteSave, advance, finishUserMatch, applyResult, table, position, club, me, squad, wageBill, dateOf, fmtDate, windowOpen,
+  nextUserFixture, validateUserLineup, autoFixLineup, lineupFor, aiTactics, makeBid, personalTerms, completeTransfer, loanRequest, signFree, renewContract, releasePlayer, answerBid, searchPlayers, knowledge, scout, scoutPos,
+  askingPrice, wageDemand, interested, moveBudget, upgrade, takeJob, ordinal, clubName, CUP_NAMES, CUP_WEEKS, LEAGUE_START, SEASON_WEEKS, FOCUS, scoutReport, seasonEnd, weekly, playSim, inXI };
+})();

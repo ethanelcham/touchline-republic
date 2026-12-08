@@ -1,0 +1,5 @@
+const { chromium } = require('C:/jarvis/tools/browser/node_modules/playwright'); const path=require('path');
+(async()=>{ const file=path.join(__dirname,'..','TouchlineRepublic_v1.html').split(String.fromCharCode(92)).join('/');
+ const b=await chromium.launch({channel:'msedge'}); const p=await b.newPage({viewport:{width:1280,height:720}}); const errs=[]; p.on('pageerror',e=>errs.push(e.message));
+ await p.goto('file:///'+file); await p.evaluate(()=>{ const W=TR.World.generate(5); const h=W.clubs[0],a=W.clubs[1]; document.getElementById('title').style.display='none'; TR.MatchUI.start({home:h,away:a,players:W.players,homeLU:TR.World.pickLineup(h,W.players),awayLU:TR.World.pickLineup(a,W.players),userSide:0,mode:'highlights',difficulty:1,halfLen:240,onDone:()=>{window.DONE=1;}}); });
+ await p.waitForTimeout(8000); const st=await p.evaluate(()=>({min:TR.Match.minuteStr(TR.MatchUI.running.M), fps:TR.MatchUI.running.fps})); await p.screenshot({path:path.join(__dirname,'hl.png')}); console.log(st, errs); await b.close(); })();

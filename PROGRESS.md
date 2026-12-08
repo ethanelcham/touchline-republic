@@ -1,0 +1,24 @@
+# PROGRESS - Touchline Republic v2 (started 8 Dec 2026 22:01)
+Task: C:/Jarvis/scheduled/tasks/20261208-220108-touchline-republic-v2--3d---online-multiplayer.md
+Folder: C:/jarvis/documents/2026-12-08/touchline-republic-v2 (git repo; v1 untouched in 2026-11-26/football-game)
+
+## Status notes
+- 22:05 JARVIS browser NOT signed in to Google or GitHub -> Firebase/Supabase blocked. One Discord message sent to Ethan asking him to run browser_login.bat. Build everything else; backend = PeerJS + local/IndexedDB saves + member mirror copies; cloud adapter (Firebase RTDB REST + anon auth) written but switched off until config exists.
+
+## Checklist
+- [ ] 0 Setup: copy v1, git, lib/three 0.160 + peerjs 1.5.4, build.py -> index.html
+- [ ] 1 3D renderer (render3d.js): pitch, stadium, crowd, lights, broadcast + alt cameras, low-poly players w/ run/kick anims + kits, ball spin, nets, HUD, commentary
+- [ ] 2 Goal replays
+- [ ] 3 Touch controls (phone) + gamepad kept
+- [ ] 4 Quality settings + auto-lower on low FPS
+- [ ] 5 Watch mode live subs/shouts/tactics in 3D
+- [ ] 6 FM online research -> ONLINE.md
+- [ ] 7 Career multi-manager refactor (G.humans, perspective, holiday, h2h transfers/loans)
+- [ ] 8 Net layer (PeerJS host-authoritative, room codes, commands, state sync, ready/continue, force, kick, chat, rejoin)
+- [ ] 9 Online UI (lobby, club pick/takeover, player list ready states, chat/news feed)
+- [ ] 10 Human v human matches (shared 3D match, input relay, fallback watch+manage)
+- [ ] 11 Saves: IndexedDB local, online mirrors, export/import, cloud adapter
+- [ ] 12 Firebase backend (blocked on Google sign-in)
+- [ ] 13 Tests: engine/unit, saves, 3-context multiplayer, phone viewport, FPS
+- [ ] 14 Publish GitHub Pages (ethanelcham/touchline-republic), secrets check
+- [ ] 15 Deliver: screenshot sheet, guide, limits, Discord + email; memory + playbook update

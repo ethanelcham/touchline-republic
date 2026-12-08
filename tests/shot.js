@@ -1,0 +1,20 @@
+const { chromium } = require('C:/jarvis/tools/browser/node_modules/playwright');
+const path=require('path');
+(async()=>{
+  const file=path.join(__dirname,'..','TouchlineRepublic_dev.html').split(String.fromCharCode(92)).join('/');
+  const b=await chromium.launch({channel:'msedge'}); const p=await b.newPage({viewport:{width:1280,height:720}});
+  const errs=[]; p.on('pageerror',e=>errs.push(e.message+' '+(e.stack||'').split('\n')[1])); p.on('console',m=>{if(m.type()==='error')errs.push(m.text())});
+  await p.goto('file:///'+file); await p.waitForTimeout(400);
+  await p.screenshot({path:path.join(__dirname,'s_title.png')});
+  await p.click('text=Quick match'); await p.waitForTimeout(200);
+  await p.click('text=Kick off'); await p.waitForTimeout(500);
+  await p.screenshot({path:path.join(__dirname,'s_controls.png')});
+  await p.click('text=Resume'); await p.waitForTimeout(2500);
+  await p.keyboard.down('KeyD'); await p.waitForTimeout(1200); await p.keyboard.press('KeyJ'); await p.waitForTimeout(1500); await p.keyboard.up('KeyD');
+  await p.screenshot({path:path.join(__dirname,'s_match1.png')});
+  await p.waitForTimeout(4000); await p.screenshot({path:path.join(__dirname,'s_match2.png')});
+  const fps=await p.evaluate(()=>TR.MatchUI.running&&TR.MatchUI.running.fps);
+  await p.keyboard.press('Escape'); await p.waitForTimeout(300); await p.screenshot({path:path.join(__dirname,'s_pause.png')});
+  console.log('fps',fps,'errors',errs);
+  await b.close();
+})();
