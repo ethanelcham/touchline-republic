@@ -6,7 +6,7 @@ import os, sys
 here = os.path.dirname(os.path.abspath(__file__))
 src = os.path.join(here, 'src')
 ORDER = ['util.js','data.js','audio.js','input.js','touch.js','world.js','sim.js','match.js','render.js','render3d.js',
-         'matchui.js','career.js','careerui.js','store.js','cloud.js','net.js','online.js','onlineui.js','main.js']
+         'matchui.js','career.js','careerui.js','store.js','cloud.js','mirror.js','net.js','online.js','onlineui.js','main.js']
 css = open(os.path.join(src, 'style.css'), encoding='utf-8').read()
 for extra in ['style3d.css', 'online.css', 'mobile.css']:
     p = os.path.join(src, extra)

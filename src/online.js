@@ -75,10 +75,30 @@ O.createRoom=async function(o){
 // resume a hosted career from the local save (same code if the signalling server still lets us have it)
 O.reopenRoom=async function(){ const last=lsGet(LS); if(!last||last.role!=='host') throw new Error('No room to reopen.'); const C=C0(); C.load(); const g=C.G; if(!g||!g.humans[last.hid||'host']) throw new Error('The saved career does not contain that room.');
   C.setPerspective(last.hid||'host'); return O._startHost({name:last.name, roomName:last.roomName, transport:last.transport, code:last.code, members:lsGet('tlr_members_'+last.code)}); };
+// resume an online league from a saved copy (host copy, member mirror, cloud copy or league file).
+// o: {json, asHid (the manager in the save who becomes the host), code, roomName, transport, throttleMs, awayAfterMs}
+// Everyone else in the save is released back to the AI (their clubs are free again); players rejoin the new room and pick a club.
+O.prepareResume=function(json, asHid){ const C=C0(); const g=typeof json==='string'?JSON.parse(json):json;
+  if(!g||!g.clubs||!g.players||!g.humans) throw new Error('That is not an online league save.'); asHid=asHid||'host'; if(!g.humans[asHid]) throw new Error('That manager is not in this league.');
+  C.loadCareer(g); const ids=Object.keys(C.G.humans); C.setPerspective(asHid);
+  for(const h of ids) if(h!==asHid) C.removeHuman(h);
+  const s=C.serializeCareer(); s.mp=true; s.pendingDay=null;
+  const swap=(o,k,from,to)=>{ if(o&&o[k]===from) o[k]=to; };
+  if(asHid!=='host'){ const mapAll=(from,to)=>{ for(const x of (s.offers||[])){ swap(x,'fromHid',from,to); swap(x,'toHid',from,to); } for(const f of (s.feed||[])) swap(f,'hid',from,to); };
+    s.retired=s.retired||{}; if(s.retired.host){ s.retired.prev_host=s.retired.host; s.retired.prev_host.hid='prev_host'; delete s.retired.host; } mapAll('host','prev_host'); mapAll(asHid,'host');
+    const rec=s.humans[asHid]; delete s.humans[asHid]; rec.hid='host'; s.humans.host=rec; s.persp='host'; }
+  for(const h of Object.values(s.humans)){ h.isHost=(h.hid==='host'); h.ready=false; h.away=false; h.awayWeeks=0; }
+  C.loadCareer(s,'host'); C.save(); return C.G; };
+O.resumeRoom=async function(o){ if(O.role) throw new Error('Already in a room.'); O.prepareResume(o.json, o.asHid);
+  const me=C0().G.humans.host; const name=(o.name||me.name||'The Gaffer').slice(0,24);
+  const base={name, roomName:o.roomName, transport:o.transport, throttleMs:o.throttleMs, awayAfterMs:o.awayAfterMs};
+  if(o.code){ try{ return await O._startHost(Object.assign({code:o.code},base)); }catch(e){ if(O.role) throw e; O.resumeNote='The old room code '+o.code+' was not free, so this room has a new code.'; } }
+  return O._startHost(base); };
 O._startHost=async function(o){
   installHostHooks(); O.role='host'; O.hid='host'; O.status='connecting';
   const net=O.net=new Net.Host({ transport:o.transport||'peer', game:hostAdapter(), name:o.name, hostHid:'host', roomName:o.roomName||(o.name+"'s league"), code:o.code, throttleMs:o.throttleMs, awayAfterMs:o.awayAfterMs });
   if(o.members) net.restoreMembers(o.members);
+  { const md=net.markDirty.bind(net); net.markDirty=function(n){ md(n); if(TR.Mirror) TR.Mirror.hostChanged(); }; if(TR.Mirror) TR.Mirror.reset(); }
   net.on('members',()=>{ lsSet('tlr_members_'+net.room.code, net.exportMembers()); O.emit('members'); O.emit('change'); });
   net.on('chat',m=>O.emit('chat',m)); net.on('broadcast',()=>O.emit('change'));
   net.on('command',()=>{ O.emit('change'); }); net.on('claim',()=>{ O.emit('members'); });
@@ -143,7 +163,7 @@ O.joinRoom=async function(o){ if(O.role) throw new Error('Already in a room.');
   const code=Net.normCode(o.code); if(!Net.validCode(code)) throw new Error('Room codes are 5 or 6 letters and numbers.');
   const net=new Net.Client({ transport:o.transport||'peer', code, name:o.name||'Manager', storage:o.storage, token:o.token, retryMs:o.retryMs, maxRetries:o.maxRetries });
   O.net=net; O.role='client'; O.code=code; O.transport=o.transport||'peer'; O.status='connecting';
-  net.on('state',()=>applyRemoteState());
+  net.on('state',()=>{ applyRemoteState(); if(TR.Mirror) TR.Mirror.clientChanged(); });
   net.on('meta',()=>{ O.emit('members'); O.emit('change'); }); net.on('chat',m=>O.emit('chat',m)); net.on('hv',m=>Hv.clientRecv(m));
   net.on('status',s=>{ O.status = s==='online'?'online': s; if(s==='online') net.send({t:'ping',ts:Date.now()}); O.emit('status',s); });
   net.on('kicked',m=>{ O.emit('kicked',m); O.cleanup(); });
@@ -155,6 +175,7 @@ O.claimClub=async function(clubId){ const r=await O.net.claim(+clubId); return r
 O.cleanup=function(){ if(O.role==='client') removeClientShim(); if(O.role==='host') removeHooks(); O.net=null; O.role=null; O.code=null; O.hid=null; O.status='idle'; lastSig=''; shown={}; O.emit('status','idle'); };
 // leave the room. release: give the club back to the AI (clients) ; host: closes the room and goes on solo
 O.leave=function(release){ const net=O.net; if(!net) return; const role=O.role;
+  if(TR.Mirror){ try{ TR.Mirror.flushNow(); }catch(e){} TR.Mirror.reset(); }
   if(role==='client'){ net.leave(!!release); O.forgetLast(); const C=C0(); O.cleanup(); }
   else { const C=C0(); const hids=Object.keys(G().humans).filter(h=>h!==O.hid); net.stop(); removeHooks(); for(const h of hids) C.removeHuman(h); try{ C.save(); }catch(e){} O.forgetLast(); O.net=null; O.role=null; O.code=null; O.hid=null; O.status='idle'; O.emit('status','idle'); } };
 // host: force the game to move on although somebody is not ready

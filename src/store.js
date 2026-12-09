@@ -11,8 +11,8 @@ function metaOf(g){
   const cl=(g.clubs||[]).find(c=>c.id===clubId); const mgr=(g.manager)||(hum&&hum.manager)||{};
   return {club:cl?cl.name:'Unknown club', season:g.year, week:g.week, manager:mgr.name||'', division:cl?cl.div:null, online:!!g.mp, ts:Date.now()};
 }
-function pack(jsonStr, id, name){ const g=JSON.parse(jsonStr); if(!g||!g.clubs||!g.players) throw new Error('bad save');
-  return {fmt:FMT, v:VER, id, name:name||id, meta:metaOf(g), size:jsonStr.length, data:jsonStr}; }
+function pack(jsonStr, id, name, extra){ const g=JSON.parse(jsonStr); if(!g||!g.clubs||!g.players) throw new Error('bad save');
+  return {fmt:FMT, v:VER, id, name:name||id, meta:Object.assign(metaOf(g),extra||{}), size:jsonStr.length, data:jsonStr}; }
 // accepts an envelope object/string or a plain career json; returns {json, meta}
 function unpack(text){ const o=typeof text==='string'?JSON.parse(text):text;
   if(o&&o.fmt===FMT){ if(o.v>VER) throw new Error('save is from a newer version'); const g=JSON.parse(o.data); if(!g.clubs||!g.players) throw new Error('bad save'); return {json:o.data, meta:o.meta||metaOf(g), name:o.name}; }
@@ -28,11 +28,12 @@ function idbBackend(idb){ let dbp=null;
   const tx=(mode,fn)=>open().then(db=>new Promise((res,rej)=>{ const t=db.transaction(STORE,mode); const rq=fn(t.objectStore(STORE)); t.oncomplete=()=>res(rq&&rq.result); t.onerror=()=>rej(t.error); t.onabort=()=>rej(t.error||new Error('aborted')); }));
   return {name:'indexedDB', get:k=>tx('readonly',s=>s.get(k)).then(v=>v||null), put:(k,v)=>tx('readwrite',s=>s.put(v)), del:k=>tx('readwrite',s=>s.delete(k)), all:()=>tx('readonly',s=>s.getAll()).then(v=>v||[])}; }
 
+const isOl=id=>String(id).startsWith('ol_');   // online league saves (host copy / member mirror / imported league) live in their own slots
 function create(backend){
   const S={backend, lastError:null};
   const wrap=async(f)=>{ try{ return await f(); }catch(e){ S.lastError=e; throw e; } };
-  S.saveJson=(id,jsonStr,name)=>wrap(async()=>{ const env=pack(jsonStr,id,name); await backend.put(id,env);
-    if(id!=='auto'){ const l=(await backend.all()).filter(e=>e.id!=='auto'&&e.id!==id).sort((a,b)=>b.meta.ts-a.meta.ts); for(const old of l.slice(MAX_SLOTS-1)) await backend.del(old.id); }
+  S.saveJson=(id,jsonStr,name,extra)=>wrap(async()=>{ const env=pack(jsonStr,id,name,extra); await backend.put(id,env);
+    if(id!=='auto'&&!isOl(id)){ const l=(await backend.all()).filter(e=>e.id!=='auto'&&!isOl(e.id)&&e.id!==id).sort((a,b)=>b.meta.ts-a.meta.ts); for(const old of l.slice(MAX_SLOTS-1)) await backend.del(old.id); }
     return env.meta; });
   S.list=()=>wrap(async()=>(await backend.all()).filter(e=>e&&e.fmt===FMT).map(e=>({id:e.id,name:e.name,meta:e.meta,size:e.size})).sort((a,b)=>b.meta.ts-a.meta.ts));
   S.loadJson=(id)=>wrap(async()=>{ const e=await backend.get(id); if(!e) throw new Error('no such slot'); return unpack(e).json; });
@@ -41,7 +42,7 @@ function create(backend){
   return S;
 }
 
-const api={FMT,VER,metaOf,pack,unpack,create,memBackend,lsBackend,idbBackend,MAX_SLOTS};
+const api={isOl,FMT,VER,metaOf,pack,unpack,create,memBackend,lsBackend,idbBackend,MAX_SLOTS};
 if(typeof window==='undefined' || typeof document==='undefined'){ if(typeof module!=='undefined') module.exports=api; return; }
 
 // ----- browser wiring -----
@@ -68,7 +69,7 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 async function slotsModal(mode, onLoaded){ // mode 'title' (load only) or 'career' (save + load)
   const m=TRn.UI.modal('<h2>Saved games</h2><div id="slotBody" class="muted">Loading...</div>');
   const body=m.el.querySelector('#slotBody');
-  async function draw(){ let list=[]; try{ list=await safe(s=>s.list()); }catch(e){ body.innerHTML='Could not read saved games.'; return; }
+  async function draw(){ let list=[]; try{ list=(await safe(s=>s.list())).filter(e=>!isOl(e.id)); }catch(e){ body.innerHTML='Could not read saved games.'; return; }
     body.className=''; body.innerHTML=`${mode==='career'?'<div class="m-actions" style="justify-content:flex-start"><button class="small primary" data-k="new">Save to new slot</button></div>':''}
       ${list.length?`<table class="grid slots"><tr><th>Save</th><th>Club</th><th>Season</th><th>When</th><th></th></tr>${list.map(e=>`<tr><td>${esc(e.name)}</td><td>${esc(e.meta.club)}</td><td>${e.meta.season}/${(e.meta.season+1)%100} wk ${e.meta.week}</td><td>${ago(e.meta.ts)}</td><td style="white-space:nowrap"><button class="small primary" data-k="load" data-id="${esc(e.id)}">Load</button> ${mode==='career'&&e.id!=='auto'?`<button class="small" data-k="over" data-id="${esc(e.id)}">Overwrite</button> `:''}<button class="small danger" data-k="del" data-id="${esc(e.id)}">Delete</button></td></tr>`).join('')}</table>`:'<p class="muted">No saved games yet. The game autosaves every week.</p>'}
       <p class="muted">Stored in this browser (${esc(S.backend.name)}). Use Export to keep a file copy.</p>`; }
@@ -79,6 +80,6 @@ async function slotsModal(mode, onLoaded){ // mode 'title' (load only) or 'caree
       else if(k==='new'){ const n=prompt('Name this save', C().me().name+' wk '+C().G.week); if(n){ await saveSlot('s'+Date.now().toString(36), n.slice(0,40)); toast('Saved'); await draw(); } } }
     catch(err){ alert('That did not work: '+err.message); } };
   draw(); }
-Object.assign(api,{store:S, saveSlot, autosave, loadSlot, importText, exportFile, pickFile, slotsModal, list:()=>safe(s=>s.list()), remove:id=>safe(s=>s.remove(id)), get backendName(){return S.backend.name;}});
+Object.assign(api,{store:S, saveJson:(id,json,name,extra)=>safe(s=>s.saveJson(id,json,name,extra)), loadJson:id=>safe(s=>s.loadJson(id)), listAll:()=>safe(s=>s.list()), download, saveSlot, autosave, loadSlot, importText, exportFile, pickFile, slotsModal, list:()=>safe(s=>s.list()), remove:id=>safe(s=>s.remove(id)), get backendName(){return S.backend.name;}});
 TRn.Store=api;
 })();

@@ -29,6 +29,8 @@ async function saveRoom(code,data){ if(!okCode(code)) throw new Error('bad room 
   return j(await url('rooms/'+code),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); }
 async function patchRoom(code,part){ return j(await url('rooms/'+code),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({updated:Date.now()},part))}); }
 async function loadRoom(code){ if(!okCode(code)) throw new Error('bad room code'); return j(await url('rooms/'+code)); }
+async function loadPart(code,part){ if(!okCode(code)) throw new Error('bad room code'); return j(await url('rooms/'+code+'/'+part)); }
+async function removeRoom(code){ if(!okCode(code)) throw new Error('bad room code'); return j(await url('rooms/'+code),{method:'DELETE'}); }
 async function listMyRooms(){ const me=await uid(); // index kept at users/<uid>/rooms/<code>=true
   const idx=await j(await url('users/'+me+'/rooms')); return idx?Object.keys(idx):[]; }
 async function indexRoom(code){ const me=await uid(); return j(await url('users/'+me+'/rooms/'+code),{method:'PUT',headers:{'Content-Type':'application/json'},body:'true'}); }
@@ -36,6 +38,6 @@ async function indexRoom(code){ const me=await uid(); return j(await url('users/
 function subscribe(code,cb,ms){ let stop=false,last=-1,t=null;
   const tick=async()=>{ if(stop) return; try{ const d=await loadRoom(code); if(d&&d.updated!==last){ last=d.updated; cb(d); } }catch(e){ console.warn('cloud poll',e.message); } if(!stop) t=setTimeout(tick,ms||4000); };
   tick(); return ()=>{ stop=true; clearTimeout(t); }; }
-const api={enabled, saveRoom, patchRoom, loadRoom, listMyRooms, indexRoom, subscribe, uid, okCode};
+const api={enabled, saveRoom, patchRoom, loadRoom, loadPart, removeRoom, listMyRooms, indexRoom, subscribe, uid, okCode};
 TRn.Cloud=api; if(typeof module!=='undefined') module.exports=api;
 })();

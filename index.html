@@ -204,6 +204,8 @@ table.grid td.n,table.grid th.n{text-align:right} .sel tr{cursor:pointer}
 .hv-lobby .bad{color:#ff8a7d}
 @media(max-width:700px){.hv-chip{font-size:11px;padding:6px 7px}.hv-lobby .grid th:nth-child(1),.hv-lobby .grid td:nth-child(1){display:none}}
 
+.sv-list{list-style:none;margin:8px 0;padding:0;display:flex;flex-direction:column;gap:8px} .sv-row{background:#10222a;border:1px solid #1d4a45;border-radius:6px;padding:8px 10px} .sv-row select{max-width:100%;min-width:0} .sv-row .ol-hrow{margin:6px 0 0}
+
 /* mobile.css : touch controls + small-screen layout */
 #touchUI{position:fixed;inset:0;z-index:45;pointer-events:none;display:none;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #touchUI .t-zone{position:absolute;left:0;bottom:0;width:46%;height:62%;pointer-events:auto;touch-action:none}
@@ -3808,8 +3810,8 @@ function metaOf(g){
   const cl=(g.clubs||[]).find(c=>c.id===clubId); const mgr=(g.manager)||(hum&&hum.manager)||{};
   return {club:cl?cl.name:'Unknown club', season:g.year, week:g.week, manager:mgr.name||'', division:cl?cl.div:null, online:!!g.mp, ts:Date.now()};
 }
-function pack(jsonStr, id, name){ const g=JSON.parse(jsonStr); if(!g||!g.clubs||!g.players) throw new Error('bad save');
-  return {fmt:FMT, v:VER, id, name:name||id, meta:metaOf(g), size:jsonStr.length, data:jsonStr}; }
+function pack(jsonStr, id, name, extra){ const g=JSON.parse(jsonStr); if(!g||!g.clubs||!g.players) throw new Error('bad save');
+  return {fmt:FMT, v:VER, id, name:name||id, meta:Object.assign(metaOf(g),extra||{}), size:jsonStr.length, data:jsonStr}; }
 // accepts an envelope object/string or a plain career json; returns {json, meta}
 function unpack(text){ const o=typeof text==='string'?JSON.parse(text):text;
   if(o&&o.fmt===FMT){ if(o.v>VER) throw new Error('save is from a newer version'); const g=JSON.parse(o.data); if(!g.clubs||!g.players) throw new Error('bad save'); return {json:o.data, meta:o.meta||metaOf(g), name:o.name}; }
@@ -3825,11 +3827,12 @@ function idbBackend(idb){ let dbp=null;
   const tx=(mode,fn)=>open().then(db=>new Promise((res,rej)=>{ const t=db.transaction(STORE,mode); const rq=fn(t.objectStore(STORE)); t.oncomplete=()=>res(rq&&rq.result); t.onerror=()=>rej(t.error); t.onabort=()=>rej(t.error||new Error('aborted')); }));
   return {name:'indexedDB', get:k=>tx('readonly',s=>s.get(k)).then(v=>v||null), put:(k,v)=>tx('readwrite',s=>s.put(v)), del:k=>tx('readwrite',s=>s.delete(k)), all:()=>tx('readonly',s=>s.getAll()).then(v=>v||[])}; }
 
+const isOl=id=>String(id).startsWith('ol_');   // online league saves (host copy / member mirror / imported league) live in their own slots
 function create(backend){
   const S={backend, lastError:null};
   const wrap=async(f)=>{ try{ return await f(); }catch(e){ S.lastError=e; throw e; } };
-  S.saveJson=(id,jsonStr,name)=>wrap(async()=>{ const env=pack(jsonStr,id,name); await backend.put(id,env);
-    if(id!=='auto'){ const l=(await backend.all()).filter(e=>e.id!=='auto'&&e.id!==id).sort((a,b)=>b.meta.ts-a.meta.ts); for(const old of l.slice(MAX_SLOTS-1)) await backend.del(old.id); }
+  S.saveJson=(id,jsonStr,name,extra)=>wrap(async()=>{ const env=pack(jsonStr,id,name,extra); await backend.put(id,env);
+    if(id!=='auto'&&!isOl(id)){ const l=(await backend.all()).filter(e=>e.id!=='auto'&&!isOl(e.id)&&e.id!==id).sort((a,b)=>b.meta.ts-a.meta.ts); for(const old of l.slice(MAX_SLOTS-1)) await backend.del(old.id); }
     return env.meta; });
   S.list=()=>wrap(async()=>(await backend.all()).filter(e=>e&&e.fmt===FMT).map(e=>({id:e.id,name:e.name,meta:e.meta,size:e.size})).sort((a,b)=>b.meta.ts-a.meta.ts));
   S.loadJson=(id)=>wrap(async()=>{ const e=await backend.get(id); if(!e) throw new Error('no such slot'); return unpack(e).json; });
@@ -3838,7 +3841,7 @@ function create(backend){
   return S;
 }
 
-const api={FMT,VER,metaOf,pack,unpack,create,memBackend,lsBackend,idbBackend,MAX_SLOTS};
+const api={isOl,FMT,VER,metaOf,pack,unpack,create,memBackend,lsBackend,idbBackend,MAX_SLOTS};
 if(typeof window==='undefined' || typeof document==='undefined'){ if(typeof module!=='undefined') module.exports=api; return; }
 
 // ----- browser wiring -----
@@ -3865,7 +3868,7 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 async function slotsModal(mode, onLoaded){ // mode 'title' (load only) or 'career' (save + load)
   const m=TRn.UI.modal('<h2>Saved games</h2><div id="slotBody" class="muted">Loading...</div>');
   const body=m.el.querySelector('#slotBody');
-  async function draw(){ let list=[]; try{ list=await safe(s=>s.list()); }catch(e){ body.innerHTML='Could not read saved games.'; return; }
+  async function draw(){ let list=[]; try{ list=(await safe(s=>s.list())).filter(e=>!isOl(e.id)); }catch(e){ body.innerHTML='Could not read saved games.'; return; }
     body.className=''; body.innerHTML=`${mode==='career'?'<div class="m-actions" style="justify-content:flex-start"><button class="small primary" data-k="new">Save to new slot</button></div>':''}
       ${list.length?`<table class="grid slots"><tr><th>Save</th><th>Club</th><th>Season</th><th>When</th><th></th></tr>${list.map(e=>`<tr><td>${esc(e.name)}</td><td>${esc(e.meta.club)}</td><td>${e.meta.season}/${(e.meta.season+1)%100} wk ${e.meta.week}</td><td>${ago(e.meta.ts)}</td><td style="white-space:nowrap"><button class="small primary" data-k="load" data-id="${esc(e.id)}">Load</button> ${mode==='career'&&e.id!=='auto'?`<button class="small" data-k="over" data-id="${esc(e.id)}">Overwrite</button> `:''}<button class="small danger" data-k="del" data-id="${esc(e.id)}">Delete</button></td></tr>`).join('')}</table>`:'<p class="muted">No saved games yet. The game autosaves every week.</p>'}
       <p class="muted">Stored in this browser (${esc(S.backend.name)}). Use Export to keep a file copy.</p>`; }
@@ -3876,7 +3879,7 @@ async function slotsModal(mode, onLoaded){ // mode 'title' (load only) or 'caree
       else if(k==='new'){ const n=prompt('Name this save', C().me().name+' wk '+C().G.week); if(n){ await saveSlot('s'+Date.now().toString(36), n.slice(0,40)); toast('Saved'); await draw(); } } }
     catch(err){ alert('That did not work: '+err.message); } };
   draw(); }
-Object.assign(api,{store:S, saveSlot, autosave, loadSlot, importText, exportFile, pickFile, slotsModal, list:()=>safe(s=>s.list()), remove:id=>safe(s=>s.remove(id)), get backendName(){return S.backend.name;}});
+Object.assign(api,{store:S, saveJson:(id,json,name,extra)=>safe(s=>s.saveJson(id,json,name,extra)), loadJson:id=>safe(s=>s.loadJson(id)), listAll:()=>safe(s=>s.list()), download, saveSlot, autosave, loadSlot, importText, exportFile, pickFile, slotsModal, list:()=>safe(s=>s.list()), remove:id=>safe(s=>s.remove(id)), get backendName(){return S.backend.name;}});
 TRn.Store=api;
 })();
 
@@ -3912,6 +3915,8 @@ async function saveRoom(code,data){ if(!okCode(code)) throw new Error('bad room 
   return j(await url('rooms/'+code),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); }
 async function patchRoom(code,part){ return j(await url('rooms/'+code),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({updated:Date.now()},part))}); }
 async function loadRoom(code){ if(!okCode(code)) throw new Error('bad room code'); return j(await url('rooms/'+code)); }
+async function loadPart(code,part){ if(!okCode(code)) throw new Error('bad room code'); return j(await url('rooms/'+code+'/'+part)); }
+async function removeRoom(code){ if(!okCode(code)) throw new Error('bad room code'); return j(await url('rooms/'+code),{method:'DELETE'}); }
 async function listMyRooms(){ const me=await uid(); // index kept at users/<uid>/rooms/<code>=true
   const idx=await j(await url('users/'+me+'/rooms')); return idx?Object.keys(idx):[]; }
 async function indexRoom(code){ const me=await uid(); return j(await url('users/'+me+'/rooms/'+code),{method:'PUT',headers:{'Content-Type':'application/json'},body:'true'}); }
@@ -3919,8 +3924,88 @@ async function indexRoom(code){ const me=await uid(); return j(await url('users/
 function subscribe(code,cb,ms){ let stop=false,last=-1,t=null;
   const tick=async()=>{ if(stop) return; try{ const d=await loadRoom(code); if(d&&d.updated!==last){ last=d.updated; cb(d); } }catch(e){ console.warn('cloud poll',e.message); } if(!stop) t=setTimeout(tick,ms||4000); };
   tick(); return ()=>{ stop=true; clearTimeout(t); }; }
-const api={enabled, saveRoom, patchRoom, loadRoom, listMyRooms, indexRoom, subscribe, uid, okCode};
+const api={enabled, saveRoom, patchRoom, loadRoom, loadPart, removeRoom, listMyRooms, indexRoom, subscribe, uid, okCode};
 TRn.Cloud=api; if(typeof module!=='undefined') module.exports=api;
+})();
+
+/* ==== mirror.js ==== */
+// ---------- mirror.js : online league saves (host copy + member mirrors + cloud + league files) ----------
+// Host: debounced save of the full online career to its own IndexedDB (slot ol_host_<CODE>) and to Firebase (rooms/<CODE>).
+// Guest: debounced save of the latest synced host state to its own IndexedDB (slot ol_mirror_<CODE>), so any member can re-host.
+// The raw state a guest holds (net.raw) is the full host snapshot, so a mirror is a complete league save.
+'use strict';
+(function(){
+const TRn = (typeof window!=='undefined' ? (window.TR=window.TR||{}) : {});
+const M = TRn.Mirror = { opts:Object.assign({localMs:4000, cloudMs:30000, weekMs:500}, (typeof window!=='undefined'&&window.TR_MIRROR_OPTS)||{}),
+  status:{local:0, mirror:0, cloud:0, cloudErr:null, localErr:null}, listeners:[] };
+const St=()=>TRn.Store, Cl=()=>TRn.Cloud, O=()=>TRn.Online, C=()=>TRn.Career;
+const note=()=>{ for(const f of M.listeners) try{ f(M.status); }catch(e){} };
+M.onStatus=f=>M.listeners.push(f);
+
+function humansOf(g){ return Object.values(g.humans||{}).map(h=>{ const cl=(g.clubs||[]).find(c=>c.id===h.clubId); return {hid:h.hid, name:h.name, club:cl?cl.name:'?', host:!!h.isHost}; }); }
+function extraOf(g, role, code, roomName, myHid){ const hs=humansOf(g); const me=hs.find(h=>h.hid===myHid);
+  const x={room:code, role, hid:myHid, roomName:roomName||'', humans:hs, clubs:hs.map(h=>h.club).join(', ')}; if(me) x.club=me.club; return x; }
+const idOf=(role,code)=>'ol_'+role+'_'+code;
+
+// ----- gzip + base64 for the cloud copy (state is several MB of JSON; the database limit is ~900 KB per value) -----
+const CAN_GZ=()=>typeof CompressionStream!=='undefined' && typeof DecompressionStream!=='undefined' && typeof Response!=='undefined';
+async function viaDeflate(bytes, S, kind){ const cs=new S(kind); const w=cs.writable.getWriter(); w.write(bytes); w.close(); return new Uint8Array(await new Response(cs.readable).arrayBuffer()); }
+function b64(u8){ let s=''; for(let i=0;i<u8.length;i+=0x8000) s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000)); return btoa(s); }
+function unb64(s){ const b=atob(s); const u=new Uint8Array(b.length); for(let i=0;i<b.length;i++) u[i]=b.charCodeAt(i); return u; }
+async function encode(json){ if(!CAN_GZ()) return {enc:'raw', state:json}; const z=await viaDeflate(new TextEncoder().encode(json), CompressionStream, 'gzip'); return {enc:'gz1', state:b64(z)}; }
+async function decode(state, enc){ if(enc!=='gz1') return state; const u=await viaDeflate(unb64(state), DecompressionStream, 'gzip'); return new TextDecoder().decode(u); }
+M._encode=encode; M._decode=decode;
+
+// ----- saving -----
+async function saveHost(){ const o=O(), c=C(); if(!o||o.role!=='host'||!o.code||!c.G||!c.G.mp) return false;
+  const json=c.serialize(), g=JSON.parse(json); const rn=o.net&&o.net.room?o.net.room.name:'';
+  try{ await St().saveJson(idOf('host',o.code), json, 'Online league '+o.code+' (host copy)', extraOf(g,'host',o.code,rn,o.hid)); M.status.local=Date.now(); M.status.localErr=null; }catch(e){ M.status.localErr=e.message; console.warn('league save failed',e); }
+  note(); return true; }
+async function saveMirror(){ const o=O(); if(!o||o.role!=='client'||!o.code||!o.net) return false; const raw=o.net.raw; if(!raw||!raw.clubs||!raw.humans||!raw.players) return false;
+  const json=JSON.stringify(raw); const rn=o.net.room?o.net.room.name:'';
+  try{ await St().saveJson(idOf('mirror',o.code), json, 'Mirror of room '+o.code, extraOf(raw,'mirror',o.code,rn,o.hid)); M.status.mirror=Date.now(); M.status.localErr=null; }catch(e){ M.status.localErr=e.message; console.warn('mirror save failed',e); }
+  note(); return true; }
+async function saveCloud(){ const o=O(), c=C(), cl=Cl(); if(!cl||!cl.enabled()||!o||o.role!=='host'||!o.code||!c.G||!c.G.mp) return false;
+  try{ const json=c.serialize(), g=JSON.parse(json); const e=await encode(json); if(e.state.length>880000){ M.status.cloudErr='league too big for the cloud copy ('+Math.round(e.state.length/1000)+' KB)'; note(); return false; }
+    const uid=await cl.uid(); const rn=o.net&&o.net.room?o.net.room.name:'';
+    const meta=Object.assign({name:rn||('League '+o.code), hostUid:uid, week:g.week, season:g.year, enc:e.enc, app:'tr2'}, (({humans,clubs})=>({humans,clubs}))(extraOf(g,'host',o.code,rn,o.hid)));
+    await cl.saveRoom(o.code,{meta, state:e.state, members:{[uid]:{name:(g.humans[o.hid]&&g.humans[o.hid].name||'host').slice(0,30)}}}); if(!M._indexed||M._indexed!==o.code){ await cl.indexRoom(o.code); M._indexed=o.code; }
+    M.status.cloud=Date.now(); M.status.cloudErr=null; note(); return true;
+  }catch(err){ M.status.cloudErr=err.message; console.warn('cloud save failed',err.message); note(); return false; } }
+
+// ----- debounce: at most one save per interval; a week change saves almost at once -----
+const T={}; let lastSig={host:'',client:''};
+function arm(k,ms,fn){ if(T[k]&&!(ms<M.opts.localMs&&T[k].ms>ms)) return; if(T[k]) clearTimeout(T[k].t); T[k]={ms, t:setTimeout(()=>{ T[k]=null; fn(); }, ms)}; }
+const sigOf=g=>g? g.year+':'+g.week+':'+(g.stage||'') : '';
+M.hostChanged=function(){ const o=O(); if(!o||o.role!=='host'||!C().G) return; const s=sigOf(C().G); const wk=s!==lastSig.host; lastSig.host=s;
+  arm('l', wk?M.opts.weekMs:M.opts.localMs, saveHost); if(Cl()&&Cl().enabled()&&!M.opts.noCloud) arm('c', wk?M.opts.weekMs+1500:M.opts.cloudMs, saveCloud); };
+M.clientChanged=function(){ const o=O(); if(!o||o.role!=='client'||!o.net||!o.net.raw||!o.net.raw.clubs) return; const s=sigOf(o.net.raw); const wk=s!==lastSig.client; lastSig.client=s; arm('m', wk?M.opts.weekMs:M.opts.localMs, saveMirror); };
+M.reset=function(){ for(const k in T){ if(T[k]) clearTimeout(T[k].t); T[k]=null; } lastSig={host:'',client:''}; M._indexed=null; };
+// save right now (leaving a room, closing the page, tests). Returns a promise.
+M.flush=async function(){ const o=O(); const had=!!(T.l||T.c||T.m); for(const k in T){ if(T[k]) clearTimeout(T[k].t); T[k]=null; }
+  if(!o) return; if(o.role==='host'){ await saveHost(); if(Cl()&&Cl().enabled()&&!M.opts.noCloud) await saveCloud(); } else if(o.role==='client') await saveMirror(); return had; };
+M.flushNow=()=>{ const o=O(); if(!o) return Promise.resolve(); if(o.role==='host'){ const p=saveHost(); if(Cl()&&Cl().enabled()&&!M.opts.noCloud) return p.then(saveCloud); return p; } if(o.role==='client') return saveMirror(); return Promise.resolve(); };
+M.saveCloudNow=saveCloud;
+
+// ----- listing / loading -----
+M.list=async function(){ const all=await St().listAll(); return all.filter(e=>St().isOl(e.id)).map(e=>({source:'local', id:e.id, role:e.meta.role||'host', room:e.meta.room||'', week:e.meta.week, season:e.meta.season, clubs:e.meta.clubs||e.meta.club||'', humans:e.meta.humans||[], hid:e.meta.hid||null, roomName:e.meta.roomName||e.name, ts:e.meta.ts})); };
+M.listCloud=async function(){ const cl=Cl(); if(!cl||!cl.enabled()) return []; const codes=await cl.listMyRooms(); const out=[]; const me=await cl.uid();
+  for(const code of codes){ try{ const meta=await cl.loadPart(code,'meta'); if(!meta) continue; const upd=await cl.loadPart(code,'updated');
+    out.push({source:'cloud', id:code, role:'cloud', room:code, week:meta.week, season:meta.season, clubs:(meta.clubs||''), humans:meta.humans||[], hid:meta.hostUid===me?'host':null, roomName:meta.name||code, ts:upd||0, enc:meta.enc}); }catch(e){ /* room gone or not readable */ } }
+  return out.sort((a,b)=>b.ts-a.ts); };
+M.loadJson=async function(entry){ if(entry.source==='cloud'){ const d=await Cl().loadRoom(entry.id); if(!d||!d.state) throw new Error('That cloud save is empty.'); return decode(d.state, (d.meta&&d.meta.enc)||'raw'); } return St().loadJson(entry.id); };
+M.remove=async function(entry){ if(entry.source==='local') return St().remove(entry.id); throw new Error('Cloud copies are not deleted from the game.'); };
+
+// ----- league file export / import -----
+M.currentJson=function(){ const o=O(); if(o&&o.role==='client'&&o.net&&o.net.raw&&o.net.raw.clubs) return JSON.stringify(o.net.raw); return C().serialize(); };
+M.exportFile=function(){ const o=O(); const json=M.currentJson(); const g=JSON.parse(json); const role=o&&o.role==='client'?'mirror':'host'; const code=(o&&o.code)||'LOCAL';
+  const env=St().pack(json, idOf(role,code), 'League '+code, extraOf(g,role,code,(o&&o.net&&o.net.room&&o.net.room.name)||'',o&&o.hid)); St().download(`TouchlineRepublic_league_${code}_${g.year}_w${g.week}.json`, JSON.stringify(env)); return env.meta; };
+M.importText=async function(text){ const u=St().unpack(text); const g=JSON.parse(u.json); if(!g.humans||!Object.keys(g.humans).length) throw new Error('That file has no manager in it.');
+  const m=u.meta||{}; const code=(m.room&&/^[A-Z0-9]{4,8}$/.test(m.room))?m.room:'FILE'; const id='ol_imp_'+Date.now().toString(36);
+  await St().saveJson(id,u.json,'Imported league '+code,Object.assign(extraOf(g,'file',code,m.roomName||'',m.hid||null),{room:code})); return id; };
+
+TRn.Mirror.humansOf=humansOf;
+if(typeof window!=='undefined') window.addEventListener('pagehide',()=>{ try{ M.flushNow(); }catch(e){} });
 })();
 
 /* ==== net.js ==== */
@@ -4217,10 +4302,30 @@ O.createRoom=async function(o){
 // resume a hosted career from the local save (same code if the signalling server still lets us have it)
 O.reopenRoom=async function(){ const last=lsGet(LS); if(!last||last.role!=='host') throw new Error('No room to reopen.'); const C=C0(); C.load(); const g=C.G; if(!g||!g.humans[last.hid||'host']) throw new Error('The saved career does not contain that room.');
   C.setPerspective(last.hid||'host'); return O._startHost({name:last.name, roomName:last.roomName, transport:last.transport, code:last.code, members:lsGet('tlr_members_'+last.code)}); };
+// resume an online league from a saved copy (host copy, member mirror, cloud copy or league file).
+// o: {json, asHid (the manager in the save who becomes the host), code, roomName, transport, throttleMs, awayAfterMs}
+// Everyone else in the save is released back to the AI (their clubs are free again); players rejoin the new room and pick a club.
+O.prepareResume=function(json, asHid){ const C=C0(); const g=typeof json==='string'?JSON.parse(json):json;
+  if(!g||!g.clubs||!g.players||!g.humans) throw new Error('That is not an online league save.'); asHid=asHid||'host'; if(!g.humans[asHid]) throw new Error('That manager is not in this league.');
+  C.loadCareer(g); const ids=Object.keys(C.G.humans); C.setPerspective(asHid);
+  for(const h of ids) if(h!==asHid) C.removeHuman(h);
+  const s=C.serializeCareer(); s.mp=true; s.pendingDay=null;
+  const swap=(o,k,from,to)=>{ if(o&&o[k]===from) o[k]=to; };
+  if(asHid!=='host'){ const mapAll=(from,to)=>{ for(const x of (s.offers||[])){ swap(x,'fromHid',from,to); swap(x,'toHid',from,to); } for(const f of (s.feed||[])) swap(f,'hid',from,to); };
+    s.retired=s.retired||{}; if(s.retired.host){ s.retired.prev_host=s.retired.host; s.retired.prev_host.hid='prev_host'; delete s.retired.host; } mapAll('host','prev_host'); mapAll(asHid,'host');
+    const rec=s.humans[asHid]; delete s.humans[asHid]; rec.hid='host'; s.humans.host=rec; s.persp='host'; }
+  for(const h of Object.values(s.humans)){ h.isHost=(h.hid==='host'); h.ready=false; h.away=false; h.awayWeeks=0; }
+  C.loadCareer(s,'host'); C.save(); return C.G; };
+O.resumeRoom=async function(o){ if(O.role) throw new Error('Already in a room.'); O.prepareResume(o.json, o.asHid);
+  const me=C0().G.humans.host; const name=(o.name||me.name||'The Gaffer').slice(0,24);
+  const base={name, roomName:o.roomName, transport:o.transport, throttleMs:o.throttleMs, awayAfterMs:o.awayAfterMs};
+  if(o.code){ try{ return await O._startHost(Object.assign({code:o.code},base)); }catch(e){ if(O.role) throw e; O.resumeNote='The old room code '+o.code+' was not free, so this room has a new code.'; } }
+  return O._startHost(base); };
 O._startHost=async function(o){
   installHostHooks(); O.role='host'; O.hid='host'; O.status='connecting';
   const net=O.net=new Net.Host({ transport:o.transport||'peer', game:hostAdapter(), name:o.name, hostHid:'host', roomName:o.roomName||(o.name+"'s league"), code:o.code, throttleMs:o.throttleMs, awayAfterMs:o.awayAfterMs });
   if(o.members) net.restoreMembers(o.members);
+  { const md=net.markDirty.bind(net); net.markDirty=function(n){ md(n); if(TR.Mirror) TR.Mirror.hostChanged(); }; if(TR.Mirror) TR.Mirror.reset(); }
   net.on('members',()=>{ lsSet('tlr_members_'+net.room.code, net.exportMembers()); O.emit('members'); O.emit('change'); });
   net.on('chat',m=>O.emit('chat',m)); net.on('broadcast',()=>O.emit('change'));
   net.on('command',()=>{ O.emit('change'); }); net.on('claim',()=>{ O.emit('members'); });
@@ -4285,7 +4390,7 @@ O.joinRoom=async function(o){ if(O.role) throw new Error('Already in a room.');
   const code=Net.normCode(o.code); if(!Net.validCode(code)) throw new Error('Room codes are 5 or 6 letters and numbers.');
   const net=new Net.Client({ transport:o.transport||'peer', code, name:o.name||'Manager', storage:o.storage, token:o.token, retryMs:o.retryMs, maxRetries:o.maxRetries });
   O.net=net; O.role='client'; O.code=code; O.transport=o.transport||'peer'; O.status='connecting';
-  net.on('state',()=>applyRemoteState());
+  net.on('state',()=>{ applyRemoteState(); if(TR.Mirror) TR.Mirror.clientChanged(); });
   net.on('meta',()=>{ O.emit('members'); O.emit('change'); }); net.on('chat',m=>O.emit('chat',m)); net.on('hv',m=>Hv.clientRecv(m));
   net.on('status',s=>{ O.status = s==='online'?'online': s; if(s==='online') net.send({t:'ping',ts:Date.now()}); O.emit('status',s); });
   net.on('kicked',m=>{ O.emit('kicked',m); O.cleanup(); });
@@ -4297,6 +4402,7 @@ O.claimClub=async function(clubId){ const r=await O.net.claim(+clubId); return r
 O.cleanup=function(){ if(O.role==='client') removeClientShim(); if(O.role==='host') removeHooks(); O.net=null; O.role=null; O.code=null; O.hid=null; O.status='idle'; lastSig=''; shown={}; O.emit('status','idle'); };
 // leave the room. release: give the club back to the AI (clients) ; host: closes the room and goes on solo
 O.leave=function(release){ const net=O.net; if(!net) return; const role=O.role;
+  if(TR.Mirror){ try{ TR.Mirror.flushNow(); }catch(e){} TR.Mirror.reset(); }
   if(role==='client'){ net.leave(!!release); O.forgetLast(); const C=C0(); O.cleanup(); }
   else { const C=C0(); const hids=Object.keys(G().humans).filter(h=>h!==O.hid); net.stop(); removeHooks(); for(const h of hids) C.removeHuman(h); try{ C.save(); }catch(e){} O.forgetLast(); O.net=null; O.role=null; O.code=null; O.hid=null; O.status='idle'; O.emit('status','idle'); } };
 // host: force the game to move on although somebody is not ready
@@ -4447,12 +4553,14 @@ UI.open=function(prefillCode){
   const m=TR.UI.modal(`<h2>Play online</h2><p class="muted" style="margin-top:-4px">Share a room code with friends. Each of you manages a club in the same league; the game moves on when everyone is ready.</p>
    ${canRejoin?`<div class="ol-note">You were in room <b class="mono">${esc(last.code)}</b>. <button class="small primary" data-a="rejoin">Rejoin</button></div>`:''}
    ${canReopen?`<div class="ol-note">You hosted room <b class="mono">${esc(last.code)}</b>. <button class="small primary" data-a="reopen">Re-open with my saved career</button></div>`:''}
+   <div class="ol-note"><span>Saved online leagues: resume as host from this device, a mirror copy or the cloud, or import a league file.</span> <button class="small" data-a="saves" id="olSaves">Saved leagues...</button></div>
    <div class="tabs"><button data-t="join" class="on">Join with a code</button><button data-t="create">Create a room</button></div>
    <div id="olPane"></div>`);
   const pane=q(m.el,'#olPane'); let mode='join';
   const setMode=x=>{ mode=x; m.el.querySelectorAll('[data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===x)); x==='join'? joinPane(pane,m,prefillCode) : createPane(pane,m); };
   m.el.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>setMode(b.dataset.t));
   const rj=q(m.el,'[data-a=rejoin]'); if(rj) rj.onclick=async()=>{ m.close(); await UI.rejoin(); };
+  q(m.el,'[data-a=saves]').onclick=()=>{ m.close(); UI.savesModal(); };
   const ro=q(m.el,'[data-a=reopen]'); if(ro) ro.onclick=async()=>{ m.close(); await UI.reopen(); };
   setMode(prefillCode||!canReopen?'join':'join');
   return m;
@@ -4483,6 +4591,7 @@ function createPane(pane,m){
    <div class="m-actions"><button class="primary" id="crGo" disabled>Create room</button></div>`;
   const list=()=>{ q(pane,'#crList').innerHTML=`<table class="grid sel"><tr><th>Club</th><th class="n">Strength</th><th class="n">Rep</th><th class="n">Balance</th></tr>${rows(dv).map(r=>`<tr data-c="${r.c.id}" tabindex="0" class="${chosen===r.c.id?'on':''}"><td>${kit(r.c)} ${esc(r.c.name)}</td><td class="n">${Math.round(r.s)}</td><td class="n">${r.c.rep}</td><td class="n">${fmtMoney(r.c.balance)}</td></tr>`).join('')}</table>`;
     pane.querySelectorAll('[data-c]').forEach(r=>{ const pick=()=>{ chosen=+r.dataset.c; pane.querySelectorAll('[data-c]').forEach(x=>x.classList.toggle('on',+x.dataset.c===chosen)); q(pane,'#crGo').disabled=false; }; r.onclick=pick; r.onkeydown=e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); pick(); } }; }); };
+  { const rs=document.createElement('p'); rs.className='muted'; rs.innerHTML='Already have a league? <button class="small" id="crResume">Resume a saved online league</button>'; pane.appendChild(rs); q(pane,'#crResume').onclick=()=>{ m.close(); UI.savesModal(); }; }
   list(); pane.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{ dv=+b.dataset.d; pane.querySelectorAll('[data-d]').forEach(x=>x.classList.toggle('on',x===b)); list(); });
   q(pane,'#crGo').onclick=async()=>{ const name=q(pane,'#crName').value.trim()||'The Gaffer'; const err=q(pane,'#crErr'); const go=q(pane,'#crGo'); err.textContent=''; go.disabled=true; go.textContent='Creating room...';
     TR.Settings.mgr=name; TR.Settings.difficulty=+q(pane,'#crDiff').value; TR.saveSettings();
@@ -4494,6 +4603,33 @@ UI.afterJoin=function(){ if(!G()){ const t0=Date.now(); const w=()=>{ if(G()||!O
   const g=G(); if(O.role==='host'&&!lastEntered){ tab='players'; UI.showLobby(); } else if(g&&g.humans[O.hid]){ UI.enterGame(); } else UI.showLobby(); };
 UI.rejoin=async function(){ const last=O.lastRoom(); if(!last||last.role!=='client') return; const el=document.getElementById('title'); toast('Rejoining room '+last.code+'...');
   try{ await O.joinRoom({code:last.code, name:last.name}); UI.afterJoin(); }catch(e){ O.forgetLast(); TR.UI.modal('<h2>Could not rejoin</h2><p>'+esc(e.message||'The room is not available.')+'</p>'); } };
+const ago=ts=>{ if(!ts) return ''; const m=Math.round((Date.now()-ts)/60000); return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' d ago'; };
+const dateOf=ts=>ts? new Date(ts).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}) : '';
+const SRC={host:'Host copy (this device)', mirror:'Mirror copy (this device)', file:'Imported file', cloud:'Cloud copy'};
+UI.savesModal=async function(){
+  const m=TR.UI.modal('<h2>Saved online leagues</h2><p class="muted" style="margin-top:-4px">Pick a saved league and host it again. Other managers rejoin with the new room code and choose a club.</p><div id="svBody" class="muted" role="status">Loading...</div><div class="m-actions" style="justify-content:flex-start"><button class="small" id="svImport">Import a league file</button><span class="muted" id="svMsg" role="status"></span></div>');
+  const body=q(m.el,'#svBody'), msg=q(m.el,'#svMsg'); let entries=[];
+  const say=t=>{ msg.textContent=t; };
+  let drawN=0;
+  async function draw(){ const my=++drawN; let local=[], cloud=[], cerr=''; try{ local=await TR.Mirror.list(); }catch(e){ cerr='Could not read this device: '+e.message; }
+    if(TR.Cloud&&TR.Cloud.enabled()){ try{ cloud=await TR.Mirror.listCloud(); }catch(e){ cerr+=(cerr?' ':'')+'Cloud copies not available ('+e.message+').'; } }
+    if(my!==drawN) return;
+    entries=local.concat(cloud.filter(c=>!local.some(l=>l.role==='host'&&l.room===c.room&&l.ts>=c.ts)));
+    entries.sort((a,b)=>(b.ts||0)-(a.ts||0));
+    const rows=entries.map((e,i)=>{ const hs=e.humans||[]; const def=(e.hid&&hs.some(h=>h.hid===e.hid))?e.hid:(hs.some(h=>h.hid==='host')?'host':(hs[0]&&hs[0].hid)); const opts=hs.map(h=>`<option value="${esc(h.hid)}" ${h.hid===def?'selected':''}>${esc(h.name)} (${esc(h.club)})</option>`).join('');
+      return `<li class="sv-row" data-i="${i}"><div><b class="mono">${esc(e.room||'?')}</b> ${esc(e.roomName||'')} <span class="ol-tag">${esc(SRC[e.source==='cloud'?'cloud':e.role]||'Saved copy')}</span></div>
+        <div class="muted">Season ${e.season}/${String((e.season+1)%100).padStart(2,'0')}, week ${e.week} &middot; ${esc(e.clubs||'')} &middot; ${esc(dateOf(e.ts))} (${esc(ago(e.ts))})</div>
+        <div class="ol-hrow"><label>Host as <select aria-label="Which manager you play as" data-role>${opts}</select></label><button class="small primary" data-a="resume">Resume as host</button>${e.source==='local'?'<button class="small" data-a="export">Export file</button><button class="small danger" data-a="del">Delete</button>':''}</div></li>`; }).join('');
+    body.className=''; body.innerHTML=(rows?`<ul class="sv-list">${rows}</ul>`:'<p class="muted">No saved online leagues yet. Hosts save automatically, and every player keeps a mirror copy while in a room.</p>')+(cerr?`<p class="warn">${esc(cerr)}</p>`:''); }
+  body.onclick=async ev=>{ const b=ev.target.closest('button'); if(!b) return; const li=b.closest('[data-i]'); const e=entries[+li.dataset.i]; if(!e) return;
+    try{ if(b.dataset.a==='resume'){ b.disabled=true; say('Loading...'); const json=await TR.Mirror.loadJson(e); const asHid=q(li,'[data-role]').value; TR.Settings.mgr=TR.Settings.mgr||''; say('Starting the room...');
+        await O.resumeRoom({json, asHid, code:e.room&&/^[A-Z0-9]{5,6}$/.test(e.room)?e.room:null, roomName:e.roomName}); m.close(); if(O.resumeNote) toast(O.resumeNote); O.resumeNote=null; UI.afterJoin(); }
+      else if(b.dataset.a==='export'){ const json=await TR.Mirror.loadJson(e); const g=JSON.parse(json); TR.Store.download(`TouchlineRepublic_league_${e.room||'FILE'}_${g.year}_w${g.week}.json`, JSON.stringify(TR.Store.pack(json,e.id,'League '+e.room,{room:e.room,role:e.role,hid:e.hid,roomName:e.roomName,humans:e.humans,clubs:e.clubs}))); say('League file downloaded.'); }
+      else if(b.dataset.a==='del'){ if(confirm('Delete this saved copy from this device?')){ await TR.Mirror.remove(e); await draw(); } } }
+    catch(err){ say('That did not work: '+((err&&err.message)||err)); b.disabled=false; } };
+  q(m.el,'#svImport').onclick=()=>TR.Store.pickFile(async text=>{ try{ await TR.Mirror.importText(text); say('League imported.'); await draw(); }catch(err){ say('Could not import: '+err.message); } });
+  draw(); return m; };
+UI.exportLeague=function(){ try{ const meta=TR.Mirror.exportFile(); toast('League file saved (week '+meta.week+')'); }catch(e){ toast('Export failed: '+e.message); } };
 UI.reopen=async function(){ try{ await O.reopenRoom(); UI.afterJoin(); }catch(e){ TR.UI.modal('<h2>Could not re-open the room</h2><p>'+esc(e.message||String(e))+'</p><p class="muted">The room code may still be held by the signalling server for a minute. Try again shortly, or create a new room.</p>'); } };
 
 UI.enterGame=function(){ lastEntered=true; hideLobby(); document.getElementById('title').style.display='none'; if(TR.CareerUI){ TR.CareerUI.setView('home'); TR.CareerUI.show(); } ensureBar(); updateBar(); };
@@ -4520,9 +4656,12 @@ function chatHtml(){ const log=O.chatLog(); return `<div class="ol-chatlog" id="
 function feedHtml(){ const g=G(); const f=(g.feed||[]).slice(0,40); const n=(g.news||[]).slice(0,25);
   const row=(w,s,t)=>`<li><span class="muted">${s}/${(s+1)%100} wk ${w}</span> ${esc(t)}</li>`;
   return `<h4>Room</h4><ul class="ol-feed">${f.map(x=>row(x.week,x.season,x.txt)).join('')||'<li class="muted">Nothing yet.</li>'}</ul><h4 style="margin-top:12px">League news</h4><ul class="ol-feed">${n.map(x=>row(x.week,x.season,x.txt)).join('')||'<li class="muted">No news yet.</li>'}</ul>`; }
+function saveStatus(){ const st=TR.Mirror.status; const p=[]; p.push(st.local?'Saved here '+ago(st.local):'Not saved yet'); if(TR.Cloud&&TR.Cloud.enabled()) p.push(st.cloudErr?'cloud: '+st.cloudErr:st.cloud?'cloud '+ago(st.cloud):'cloud pending'); return esc(p.join(' / ')); }
+function guestPanel(){ if(O.role!=='client') return ''; const st=TR.Mirror.status; return `<div class="ol-host"><h4>Your mirror copy</h4><p class="muted">This browser keeps a copy of the league${st.mirror?' (updated '+ago(st.mirror)+')':''}. If the host's save is lost, you can host it again from Play online &gt; Saved leagues.</p><div class="ol-hrow"><button class="small" id="olExport">Export league file</button></div></div>`; }
 function hostPanel(){ if(O.role!=='host') return ''; const room=O.room(); const w=C().waitingFor();
   return `<div class="ol-host"><h4>Host controls</h4><div class="ol-hrow"><label><input type="checkbox" id="olLock" ${room.locked?'checked':''}> Lock room (no new players)</label></div>
    <div class="ol-hrow"><input id="olRoomName" maxlength="40" value="${esc(room.name)}" aria-label="Room name"><button class="small" id="olRename">Rename</button></div>
+   <div class="ol-hrow"><button class="small" id="olExport">Export league file</button><span class="muted" id="olSaveSt">${saveStatus()}</span></div>
    <div class="ol-hrow"><button class="small" id="olForce" ${w.length?'':'disabled'}>Force continue${w.length?' (skip '+w.map(h=>esc(G().humans[h].name)).join(', ')+')':''}</button><button class="small danger" id="olClose">Close room</button></div></div>`; }
 function lobbyShell(){ lobby=document.createElement('div'); lobby.id='olobby'; lobby.className='olobby'; lobby.setAttribute('role','dialog'); lobby.setAttribute('aria-label','Online room'); document.body.appendChild(lobby);
   lobby.addEventListener('click',onLobbyClick); lobby.addEventListener('submit',e=>{ if(e.target.id==='olChatForm'){ e.preventDefault(); const i=q(lobby,'#olChatIn'); O.sendChat(i.value); i.value=''; } });
@@ -4535,6 +4674,7 @@ function onLobbyClick(e){ const b=e.target.closest('button'); if(!b) return; con
   if(d.ban){ if(confirm('Ban this manager? They cannot rejoin this room.')) O.net.kick(d.ban,true); return; }
   if(b.id==='olCopy'){ toast(copyText(O.code)?'Room code copied':'Copy failed: '+O.code); return; }
   if(b.id==='olLink'){ toast(copyText(roomLink(O.code))?'Invite link copied':'Copy failed'); return; }
+  if(b.id==='olExport'){ UI.exportLeague(); return; }
   if(b.id==='olRename'){ O.net.setRoomName(q(lobby,'#olRoomName').value); toast('Room renamed'); return; }
   if(b.id==='olForce'){ O.forceContinue(); renderLobby(); if(G().pendingDay) hideLobby(); return; }
   if(b.id==='olClose'){ if(confirm('Close the room? Other managers are disconnected and their clubs return to the AI. You carry on solo.')){ hideLobby(); O.leave(); removeBar(); TR.UI.title(); } return; }
@@ -4551,7 +4691,7 @@ function renderLobby(){ if(!lobby||!lobbyOpen) return; const g=G(); if(!g||!O.ne
      <div class="ol-hbtns">${mine?'<button class="primary" id="olEnter">'+(lastEntered?'Back to game':'Enter game')+' &#9654;</button>':''}<button class="small" id="olLeave">Leave room</button></div></div>
    <div class="ol-wait ${w.length?'':'ok'}" role="status">${mine? (w.length? 'Waiting for '+w.map(h=>esc(g.humans[h].name)).join(', ')+' to be ready' : 'Everyone is ready') : 'Pick a club below to join the league'}</div>
    <nav class="ol-tabs" role="tablist">${tabs.map(t=>`<button role="tab" data-tab="${t[0]}" class="${tab===t[0]?'on':''}" aria-selected="${tab===t[0]}">${t[1]}</button>`).join('')}</nav>
-   <div class="ol-body">${sec('players',`<h3>Managers</h3><ul class="ol-mems">${memberRows()}</ul>${hostPanel()}`)}${sec('clubs',`<h3>Clubs</h3>${clubsHtml()}`)}${sec('chat',`<h3>Chat</h3>${chatHtml()}`,'ol-chat')}${sec('feed',`<h3>News and transfers</h3>${feedHtml()}`)}</div>`;
+   <div class="ol-body">${sec('players',`<h3>Managers</h3><ul class="ol-mems">${memberRows()}</ul>${hostPanel()}${guestPanel()}`)}${sec('clubs',`<h3>Clubs</h3>${clubsHtml()}`)}${sec('chat',`<h3>Chat</h3>${chatHtml()}`,'ol-chat')}${sec('feed',`<h3>News and transfers</h3>${feedHtml()}`)}</div>`;
   const lg=q(lobby,'#olLog'); if(lg) lg.scrollTop=lg.scrollHeight;
   if(active){ const el=lobby.querySelector('#'+active); if(el){ el.value=inVal; el.focus(); try{ el.setSelectionRange(sel,sel); }catch(e){} } } }
 UI.showLobby=function(){ if(!lobby) lobbyShell(); lobbyOpen=true; lobby.style.display='flex'; document.getElementById('title').style.display='none'; if(!G().humans[O.hid]) tab='clubs'; else if(!lastEntered && tab==='clubs') tab='players'; renderLobby(); };

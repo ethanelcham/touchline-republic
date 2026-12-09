@@ -18,12 +18,14 @@ UI.open=function(prefillCode){
   const m=TR.UI.modal(`<h2>Play online</h2><p class="muted" style="margin-top:-4px">Share a room code with friends. Each of you manages a club in the same league; the game moves on when everyone is ready.</p>
    ${canRejoin?`<div class="ol-note">You were in room <b class="mono">${esc(last.code)}</b>. <button class="small primary" data-a="rejoin">Rejoin</button></div>`:''}
    ${canReopen?`<div class="ol-note">You hosted room <b class="mono">${esc(last.code)}</b>. <button class="small primary" data-a="reopen">Re-open with my saved career</button></div>`:''}
+   <div class="ol-note"><span>Saved online leagues: resume as host from this device, a mirror copy or the cloud, or import a league file.</span> <button class="small" data-a="saves" id="olSaves">Saved leagues...</button></div>
    <div class="tabs"><button data-t="join" class="on">Join with a code</button><button data-t="create">Create a room</button></div>
    <div id="olPane"></div>`);
   const pane=q(m.el,'#olPane'); let mode='join';
   const setMode=x=>{ mode=x; m.el.querySelectorAll('[data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===x)); x==='join'? joinPane(pane,m,prefillCode) : createPane(pane,m); };
   m.el.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>setMode(b.dataset.t));
   const rj=q(m.el,'[data-a=rejoin]'); if(rj) rj.onclick=async()=>{ m.close(); await UI.rejoin(); };
+  q(m.el,'[data-a=saves]').onclick=()=>{ m.close(); UI.savesModal(); };
   const ro=q(m.el,'[data-a=reopen]'); if(ro) ro.onclick=async()=>{ m.close(); await UI.reopen(); };
   setMode(prefillCode||!canReopen?'join':'join');
   return m;
@@ -54,6 +56,7 @@ function createPane(pane,m){
    <div class="m-actions"><button class="primary" id="crGo" disabled>Create room</button></div>`;
   const list=()=>{ q(pane,'#crList').innerHTML=`<table class="grid sel"><tr><th>Club</th><th class="n">Strength</th><th class="n">Rep</th><th class="n">Balance</th></tr>${rows(dv).map(r=>`<tr data-c="${r.c.id}" tabindex="0" class="${chosen===r.c.id?'on':''}"><td>${kit(r.c)} ${esc(r.c.name)}</td><td class="n">${Math.round(r.s)}</td><td class="n">${r.c.rep}</td><td class="n">${fmtMoney(r.c.balance)}</td></tr>`).join('')}</table>`;
     pane.querySelectorAll('[data-c]').forEach(r=>{ const pick=()=>{ chosen=+r.dataset.c; pane.querySelectorAll('[data-c]').forEach(x=>x.classList.toggle('on',+x.dataset.c===chosen)); q(pane,'#crGo').disabled=false; }; r.onclick=pick; r.onkeydown=e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); pick(); } }; }); };
+  { const rs=document.createElement('p'); rs.className='muted'; rs.innerHTML='Already have a league? <button class="small" id="crResume">Resume a saved online league</button>'; pane.appendChild(rs); q(pane,'#crResume').onclick=()=>{ m.close(); UI.savesModal(); }; }
   list(); pane.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{ dv=+b.dataset.d; pane.querySelectorAll('[data-d]').forEach(x=>x.classList.toggle('on',x===b)); list(); });
   q(pane,'#crGo').onclick=async()=>{ const name=q(pane,'#crName').value.trim()||'The Gaffer'; const err=q(pane,'#crErr'); const go=q(pane,'#crGo'); err.textContent=''; go.disabled=true; go.textContent='Creating room...';
     TR.Settings.mgr=name; TR.Settings.difficulty=+q(pane,'#crDiff').value; TR.saveSettings();
@@ -65,6 +68,33 @@ UI.afterJoin=function(){ if(!G()){ const t0=Date.now(); const w=()=>{ if(G()||!O
   const g=G(); if(O.role==='host'&&!lastEntered){ tab='players'; UI.showLobby(); } else if(g&&g.humans[O.hid]){ UI.enterGame(); } else UI.showLobby(); };
 UI.rejoin=async function(){ const last=O.lastRoom(); if(!last||last.role!=='client') return; const el=document.getElementById('title'); toast('Rejoining room '+last.code+'...');
   try{ await O.joinRoom({code:last.code, name:last.name}); UI.afterJoin(); }catch(e){ O.forgetLast(); TR.UI.modal('<h2>Could not rejoin</h2><p>'+esc(e.message||'The room is not available.')+'</p>'); } };
+const ago=ts=>{ if(!ts) return ''; const m=Math.round((Date.now()-ts)/60000); return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' d ago'; };
+const dateOf=ts=>ts? new Date(ts).toLocaleString([], {day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}) : '';
+const SRC={host:'Host copy (this device)', mirror:'Mirror copy (this device)', file:'Imported file', cloud:'Cloud copy'};
+UI.savesModal=async function(){
+  const m=TR.UI.modal('<h2>Saved online leagues</h2><p class="muted" style="margin-top:-4px">Pick a saved league and host it again. Other managers rejoin with the new room code and choose a club.</p><div id="svBody" class="muted" role="status">Loading...</div><div class="m-actions" style="justify-content:flex-start"><button class="small" id="svImport">Import a league file</button><span class="muted" id="svMsg" role="status"></span></div>');
+  const body=q(m.el,'#svBody'), msg=q(m.el,'#svMsg'); let entries=[];
+  const say=t=>{ msg.textContent=t; };
+  let drawN=0;
+  async function draw(){ const my=++drawN; let local=[], cloud=[], cerr=''; try{ local=await TR.Mirror.list(); }catch(e){ cerr='Could not read this device: '+e.message; }
+    if(TR.Cloud&&TR.Cloud.enabled()){ try{ cloud=await TR.Mirror.listCloud(); }catch(e){ cerr+=(cerr?' ':'')+'Cloud copies not available ('+e.message+').'; } }
+    if(my!==drawN) return;
+    entries=local.concat(cloud.filter(c=>!local.some(l=>l.role==='host'&&l.room===c.room&&l.ts>=c.ts)));
+    entries.sort((a,b)=>(b.ts||0)-(a.ts||0));
+    const rows=entries.map((e,i)=>{ const hs=e.humans||[]; const def=(e.hid&&hs.some(h=>h.hid===e.hid))?e.hid:(hs.some(h=>h.hid==='host')?'host':(hs[0]&&hs[0].hid)); const opts=hs.map(h=>`<option value="${esc(h.hid)}" ${h.hid===def?'selected':''}>${esc(h.name)} (${esc(h.club)})</option>`).join('');
+      return `<li class="sv-row" data-i="${i}"><div><b class="mono">${esc(e.room||'?')}</b> ${esc(e.roomName||'')} <span class="ol-tag">${esc(SRC[e.source==='cloud'?'cloud':e.role]||'Saved copy')}</span></div>
+        <div class="muted">Season ${e.season}/${String((e.season+1)%100).padStart(2,'0')}, week ${e.week} &middot; ${esc(e.clubs||'')} &middot; ${esc(dateOf(e.ts))} (${esc(ago(e.ts))})</div>
+        <div class="ol-hrow"><label>Host as <select aria-label="Which manager you play as" data-role>${opts}</select></label><button class="small primary" data-a="resume">Resume as host</button>${e.source==='local'?'<button class="small" data-a="export">Export file</button><button class="small danger" data-a="del">Delete</button>':''}</div></li>`; }).join('');
+    body.className=''; body.innerHTML=(rows?`<ul class="sv-list">${rows}</ul>`:'<p class="muted">No saved online leagues yet. Hosts save automatically, and every player keeps a mirror copy while in a room.</p>')+(cerr?`<p class="warn">${esc(cerr)}</p>`:''); }
+  body.onclick=async ev=>{ const b=ev.target.closest('button'); if(!b) return; const li=b.closest('[data-i]'); const e=entries[+li.dataset.i]; if(!e) return;
+    try{ if(b.dataset.a==='resume'){ b.disabled=true; say('Loading...'); const json=await TR.Mirror.loadJson(e); const asHid=q(li,'[data-role]').value; TR.Settings.mgr=TR.Settings.mgr||''; say('Starting the room...');
+        await O.resumeRoom({json, asHid, code:e.room&&/^[A-Z0-9]{5,6}$/.test(e.room)?e.room:null, roomName:e.roomName}); m.close(); if(O.resumeNote) toast(O.resumeNote); O.resumeNote=null; UI.afterJoin(); }
+      else if(b.dataset.a==='export'){ const json=await TR.Mirror.loadJson(e); const g=JSON.parse(json); TR.Store.download(`TouchlineRepublic_league_${e.room||'FILE'}_${g.year}_w${g.week}.json`, JSON.stringify(TR.Store.pack(json,e.id,'League '+e.room,{room:e.room,role:e.role,hid:e.hid,roomName:e.roomName,humans:e.humans,clubs:e.clubs}))); say('League file downloaded.'); }
+      else if(b.dataset.a==='del'){ if(confirm('Delete this saved copy from this device?')){ await TR.Mirror.remove(e); await draw(); } } }
+    catch(err){ say('That did not work: '+((err&&err.message)||err)); b.disabled=false; } };
+  q(m.el,'#svImport').onclick=()=>TR.Store.pickFile(async text=>{ try{ await TR.Mirror.importText(text); say('League imported.'); await draw(); }catch(err){ say('Could not import: '+err.message); } });
+  draw(); return m; };
+UI.exportLeague=function(){ try{ const meta=TR.Mirror.exportFile(); toast('League file saved (week '+meta.week+')'); }catch(e){ toast('Export failed: '+e.message); } };
 UI.reopen=async function(){ try{ await O.reopenRoom(); UI.afterJoin(); }catch(e){ TR.UI.modal('<h2>Could not re-open the room</h2><p>'+esc(e.message||String(e))+'</p><p class="muted">The room code may still be held by the signalling server for a minute. Try again shortly, or create a new room.</p>'); } };
 
 UI.enterGame=function(){ lastEntered=true; hideLobby(); document.getElementById('title').style.display='none'; if(TR.CareerUI){ TR.CareerUI.setView('home'); TR.CareerUI.show(); } ensureBar(); updateBar(); };
@@ -91,9 +121,12 @@ function chatHtml(){ const log=O.chatLog(); return `<div class="ol-chatlog" id="
 function feedHtml(){ const g=G(); const f=(g.feed||[]).slice(0,40); const n=(g.news||[]).slice(0,25);
   const row=(w,s,t)=>`<li><span class="muted">${s}/${(s+1)%100} wk ${w}</span> ${esc(t)}</li>`;
   return `<h4>Room</h4><ul class="ol-feed">${f.map(x=>row(x.week,x.season,x.txt)).join('')||'<li class="muted">Nothing yet.</li>'}</ul><h4 style="margin-top:12px">League news</h4><ul class="ol-feed">${n.map(x=>row(x.week,x.season,x.txt)).join('')||'<li class="muted">No news yet.</li>'}</ul>`; }
+function saveStatus(){ const st=TR.Mirror.status; const p=[]; p.push(st.local?'Saved here '+ago(st.local):'Not saved yet'); if(TR.Cloud&&TR.Cloud.enabled()) p.push(st.cloudErr?'cloud: '+st.cloudErr:st.cloud?'cloud '+ago(st.cloud):'cloud pending'); return esc(p.join(' / ')); }
+function guestPanel(){ if(O.role!=='client') return ''; const st=TR.Mirror.status; return `<div class="ol-host"><h4>Your mirror copy</h4><p class="muted">This browser keeps a copy of the league${st.mirror?' (updated '+ago(st.mirror)+')':''}. If the host's save is lost, you can host it again from Play online &gt; Saved leagues.</p><div class="ol-hrow"><button class="small" id="olExport">Export league file</button></div></div>`; }
 function hostPanel(){ if(O.role!=='host') return ''; const room=O.room(); const w=C().waitingFor();
   return `<div class="ol-host"><h4>Host controls</h4><div class="ol-hrow"><label><input type="checkbox" id="olLock" ${room.locked?'checked':''}> Lock room (no new players)</label></div>
    <div class="ol-hrow"><input id="olRoomName" maxlength="40" value="${esc(room.name)}" aria-label="Room name"><button class="small" id="olRename">Rename</button></div>
+   <div class="ol-hrow"><button class="small" id="olExport">Export league file</button><span class="muted" id="olSaveSt">${saveStatus()}</span></div>
    <div class="ol-hrow"><button class="small" id="olForce" ${w.length?'':'disabled'}>Force continue${w.length?' (skip '+w.map(h=>esc(G().humans[h].name)).join(', ')+')':''}</button><button class="small danger" id="olClose">Close room</button></div></div>`; }
 function lobbyShell(){ lobby=document.createElement('div'); lobby.id='olobby'; lobby.className='olobby'; lobby.setAttribute('role','dialog'); lobby.setAttribute('aria-label','Online room'); document.body.appendChild(lobby);
   lobby.addEventListener('click',onLobbyClick); lobby.addEventListener('submit',e=>{ if(e.target.id==='olChatForm'){ e.preventDefault(); const i=q(lobby,'#olChatIn'); O.sendChat(i.value); i.value=''; } });
@@ -106,6 +139,7 @@ function onLobbyClick(e){ const b=e.target.closest('button'); if(!b) return; con
   if(d.ban){ if(confirm('Ban this manager? They cannot rejoin this room.')) O.net.kick(d.ban,true); return; }
   if(b.id==='olCopy'){ toast(copyText(O.code)?'Room code copied':'Copy failed: '+O.code); return; }
   if(b.id==='olLink'){ toast(copyText(roomLink(O.code))?'Invite link copied':'Copy failed'); return; }
+  if(b.id==='olExport'){ UI.exportLeague(); return; }
   if(b.id==='olRename'){ O.net.setRoomName(q(lobby,'#olRoomName').value); toast('Room renamed'); return; }
   if(b.id==='olForce'){ O.forceContinue(); renderLobby(); if(G().pendingDay) hideLobby(); return; }
   if(b.id==='olClose'){ if(confirm('Close the room? Other managers are disconnected and their clubs return to the AI. You carry on solo.')){ hideLobby(); O.leave(); removeBar(); TR.UI.title(); } return; }
@@ -122,7 +156,7 @@ function renderLobby(){ if(!lobby||!lobbyOpen) return; const g=G(); if(!g||!O.ne
      <div class="ol-hbtns">${mine?'<button class="primary" id="olEnter">'+(lastEntered?'Back to game':'Enter game')+' &#9654;</button>':''}<button class="small" id="olLeave">Leave room</button></div></div>
    <div class="ol-wait ${w.length?'':'ok'}" role="status">${mine? (w.length? 'Waiting for '+w.map(h=>esc(g.humans[h].name)).join(', ')+' to be ready' : 'Everyone is ready') : 'Pick a club below to join the league'}</div>
    <nav class="ol-tabs" role="tablist">${tabs.map(t=>`<button role="tab" data-tab="${t[0]}" class="${tab===t[0]?'on':''}" aria-selected="${tab===t[0]}">${t[1]}</button>`).join('')}</nav>
-   <div class="ol-body">${sec('players',`<h3>Managers</h3><ul class="ol-mems">${memberRows()}</ul>${hostPanel()}`)}${sec('clubs',`<h3>Clubs</h3>${clubsHtml()}`)}${sec('chat',`<h3>Chat</h3>${chatHtml()}`,'ol-chat')}${sec('feed',`<h3>News and transfers</h3>${feedHtml()}`)}</div>`;
+   <div class="ol-body">${sec('players',`<h3>Managers</h3><ul class="ol-mems">${memberRows()}</ul>${hostPanel()}${guestPanel()}`)}${sec('clubs',`<h3>Clubs</h3>${clubsHtml()}`)}${sec('chat',`<h3>Chat</h3>${chatHtml()}`,'ol-chat')}${sec('feed',`<h3>News and transfers</h3>${feedHtml()}`)}</div>`;
   const lg=q(lobby,'#olLog'); if(lg) lg.scrollTop=lg.scrollHeight;
   if(active){ const el=lobby.querySelector('#'+active); if(el){ el.value=inVal; el.focus(); try{ el.setSelectionRange(sel,sel); }catch(e){} } } }
 UI.showLobby=function(){ if(!lobby) lobbyShell(); lobbyOpen=true; lobby.style.display='flex'; document.getElementById('title').style.display='none'; if(!G().humans[O.hid]) tab='clubs'; else if(!lastEntered && tab==='clubs') tab='players'; renderLobby(); };
