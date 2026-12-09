@@ -36,7 +36,8 @@ function start(o){
   const as = matchSide(o.away, o.players, o.awayLU, clash?'away':'home', o.awayTac, o.awayDuties);
   if(TR.World.colDist(hs.kit.shirt, as.kit.shirt)<120) as.kit = Object.assign({}, as.kit, {shirt:'#f2f2f2', shorts:'#1b1b1b', socks:'#f2f2f2'});
   const layer=document.getElementById('matchLayer'); layer.innerHTML=''; layer.style.display='block';
-  const cv=document.createElement('canvas'); layer.appendChild(cv);
+  const use3d = (TR.Settings||{}).render3d!==false && TR.R3 && TR.R3.available() && o.mode!=='highlights';
+  const cv=document.createElement('canvas'); if(!use3d) layer.appendChild(cv);
   const ov=document.createElement('div'); ov.className='m-overlay'; ov.style.display='none'; layer.appendChild(ov);
   const bar=document.createElement('div'); bar.className='m-topbar'; layer.appendChild(bar);
   const settings = TR.Settings || {};
@@ -44,10 +45,11 @@ function start(o){
     onHalf: ()=> halftime(), onEnd: r=> fulltime(r) });
   M.autoSwitch = settings.autoSwitch!==false;
   TR.Render.Rn.zoomLv = settings.zoom==null?1:settings.zoom;
-  const ctx=cv.getContext('2d');
-  RUN = { M, o, cv, ctx, ov, layer, paused:false, acc:0, last:performance.now(), raf:0, fps:60, fpsAcc:0, fpsN:0, speed: o.mode==='watch'?2:1, done:false, hint: o.mode==='play'?14:0 };
+  const ctx=use3d? null : cv.getContext('2d');
+  RUN = { use3d, M, o, cv, ctx, ov, layer, paused:false, acc:0, last:performance.now(), raf:0, fps:60, fpsAcc:0, fpsN:0, speed: o.mode==='watch'?2:1, done:false, hint: o.mode==='play'?14:0 };
   TR.Input.active=true;
   function resize(){ const dpr=Math.min(window.devicePixelRatio||1, 1.5); cv.width=Math.floor(layer.clientWidth*dpr); cv.height=Math.floor(layer.clientHeight*dpr); cv.style.width=layer.clientWidth+'px'; cv.style.height=layer.clientHeight+'px'; RUN.dpr=dpr; }
+  if(use3d){ const ok=TR.R3.start(layer, TR.R3.infoFrom(M,{night:o.night}), {mySide:M.user}); if(!ok){ RUN.use3d=false; layer.insertBefore(cv,layer.firstChild); } else { layer.insertBefore(ov,null); layer.appendChild(bar); } }
   resize(); RUN.onResize=resize; window.addEventListener('resize', resize);
   bar.innerHTML = o.mode==='highlights' ? `<span class="fps" style="color:#ffcf3d">HIGHLIGHTS: quiet spells fast-forwarded</span><button data-a="pause">Pause (Esc)</button><button data-a="simrest">Skip to full time</button>` : o.mode==='watch' ? `<button data-a="pause">Pause (Esc)</button><button data-s="1">1x</button><button data-s="2">2x</button><button data-s="4">4x</button><button data-s="8">8x</button><button data-a="simrest">Sim to end</button>` : `<button data-a="pause">Pause (Esc)</button><button data-a="help">Controls</button><span class="fps"></span>`;
   bar.onclick=e=>{ const b=e.target.closest('button'); if(!b) return; if(b.dataset.s){ RUN.speed=+b.dataset.s; } else if(b.dataset.a==='pause') pause(); else if(b.dataset.a==='help') pause('controls'); else if(b.dataset.a==='simrest') simRest(); b.blur(); };
@@ -61,13 +63,16 @@ function loop(now){
   R_.fpsAcc+=dt; R_.fpsN++; if(R_.fpsAcc>1){ R_.fps=Math.round(R_.fpsN/R_.fpsAcc); R_.fpsAcc=0; R_.fpsN=0; const f=R_.layer.querySelector('.fps'); if(f) f.textContent=R_.fps+' fps'; }
   TR.Input.poll(dt);
   if(TR.Input.s.pause.pressed && !R_.done){ if(R_.paused) resume(); else if(M.state!=='halftime' && M.state!=='full') pause(); }
-  if(!R_.paused){
+  const replaying = R_.use3d && TR.R3.busy;
+  if(!R_.paused && !replaying){
     if(R_.o.mode==='highlights'){ const b=M.ball; const dG=Math.min(b.x,105-b.x); R_.speed = (M.state==='goal'||(M.state==='restart'&&M.restart&&(M.restart.type==='penalty'||M.restart.type==='corner'))||(M.state==='play'&&dG<26)||M.flash)? 1.25 : 14; }
     R_.acc += dt*R_.speed; let n=0;
     const cap = R_.speed>4? 240 : 12;
     while(R_.acc>=TR.Match.DT && n<cap){ TR.Match.step(M, TR.Match.DT, TR.Input); R_.acc-=TR.Match.DT; n++; if(n===1) TR.Input.clearEdges(); if(!RUN) return; }
     if(n>=cap) R_.acc=0;
   }
+  if(R_.use3d){ try{ TR.R3.render(TR.R3.snap(M), dt); }catch(e){ console.error('3D render failed, using classic', e); TR.R3.stop(); R_.use3d=false; R_.layer.insertBefore(R_.cv,R_.layer.firstChild); R_.ctx=R_.cv.getContext('2d'); R_.onResize(); }
+    if(RUN) RUN.raf=requestAnimationFrame(loop); return; }
   const c=R_.ctx; c.setTransform(R_.dpr,0,0,R_.dpr,0,0);
   TR.Render.draw(M, c, R_.cv.width/R_.dpr, R_.cv.height/R_.dpr);
   if(R_.hint>0 && !R_.paused){ R_.hint-=dt; const W=R_.cv.width/R_.dpr; c.globalAlpha=Math.min(1,R_.hint); c.fillStyle='rgba(10,16,24,0.85)'; c.fillRect(W/2-330,92,660,26); c.fillStyle='#dfe7ef'; c.font='600 13px Segoe UI'; c.textAlign='center'; c.textBaseline='middle'; c.fillText('WASD/Arrows move  Shift sprint  J/Z pass  K/X shoot (hold)  L/C through  I/V lob  U/B skill  Q switch  Esc pause', W/2, 105); c.globalAlpha=1; }
@@ -162,7 +167,7 @@ function simRest(){
   fulltime(TR.Match.result(M));
 }
 function finish(res){
-  const R_=RUN; if(!R_) return; cancelAnimationFrame(R_.raf); window.removeEventListener('resize', R_.onResize);
+  const R_=RUN; if(!R_) return; cancelAnimationFrame(R_.raf); window.removeEventListener('resize', R_.onResize); if(R_.use3d) TR.R3.stop();
   R_.layer.style.display='none'; R_.layer.innerHTML=''; TR.Input.active=false; TR.Audio.stopCrowd(); RUN=null;
   if(R_.o.onDone) R_.o.onDone(res);
 }

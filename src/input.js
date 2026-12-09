@@ -8,6 +8,7 @@ const MAP = {
 };
 const ACTIONS = Object.keys(MAP);
 const state = {}; ACTIONS.forEach(a=>state[a]={down:false, pressed:false, released:false, held:0});
+const V = {x:0,y:0}; ACTIONS.forEach(a=>V[a]=false); // virtual (touch) inputs, written by touch.js
 let gpIndex = null, gpName='';
 window.addEventListener('keydown', e=>{
   if(TR.Input.active && (e.code.startsWith('Arrow')||e.code==='Space')) e.preventDefault();
@@ -22,6 +23,7 @@ function poll(dt){
   let gp=null; if(gpIndex!==null && navigator.getGamepads){ gp = navigator.getGamepads()[gpIndex]; }
   for(const a of ACTIONS){
     let d = MAP[a].some(k=>keys[k]||taps[k]);
+    if(V[a]) d = true;
     if(gp) d = d || GP[a].some(b=>gp.buttons[b] && gp.buttons[b].pressed);
     const s=state[a]; s.pressed = d && !s.down; s.released = !d && s.down; s.relHeld = s.released ? s.held : 0;
     s.held = d ? s.held + dt : 0; s.down = d;
@@ -30,10 +32,11 @@ function poll(dt){
   let y = (keys.KeyS||keys.ArrowDown?1:0) - (keys.KeyW||keys.ArrowUp?1:0);
   if(gp){ const ax=gp.axes[0]||0, ay=gp.axes[1]||0; if(Math.hypot(ax,ay)>0.25){ x=ax; y=ay; }
     if(gp.buttons[15]&&gp.buttons[15].pressed) x=1; if(gp.buttons[14]&&gp.buttons[14].pressed) x=-1; if(gp.buttons[12]&&gp.buttons[12].pressed) y=-1; if(gp.buttons[13]&&gp.buttons[13].pressed) y=1; }
+  if(Math.hypot(V.x,V.y)>0.05){ x=V.x; y=V.y; }
   for(const k in taps) delete taps[k];
   const m = Math.hypot(x,y); if(m>1){ x/=m; y/=m; }
   TR.Input.ax=x; TR.Input.ay=y;
 }
 function clearEdges(){ for(const a of ACTIONS){ state[a].pressed=false; state[a].released=false; } }
-TR.Input = { s:state, poll, clearEdges, ax:0, ay:0, active:false, keys, get gp(){return gpIndex!==null;} };
+TR.Input = { s:state, virt:V, poll, clearEdges, ax:0, ay:0, active:false, keys, get gp(){return gpIndex!==null;} };
 })();

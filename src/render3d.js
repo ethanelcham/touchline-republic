@@ -138,7 +138,7 @@ function buildStadium(scene){
   // stands: [axis, offset, length, depth, rise, roofH]
   const defs=[
     {axis:'x', sign:-1, len:PL+14, start:PW/2+8, depth:24, base:1.2, rise:15, roof:21},   // far stand (seen on broadcast)
-    {axis:'x', sign: 1, len:PL+14, start:PW/2+8, depth:16, base:1.2, rise:9,  roof:0},    // near (camera) stand, lower, no roof
+    {axis:'x', sign: 1, len:PL+14, start:PW/2+8, depth:14, base:1.2, rise:5,  roof:0},    // near (camera) stand, lower, no roof
     {axis:'z', sign:-1, len:PW+10, start:PL/2+8, depth:20, base:1.2, rise:12, roof:17},
     {axis:'z', sign: 1, len:PW+10, start:PL/2+8, depth:20, base:1.2, rise:12, roof:17}];
   for(const d of defs){
@@ -510,8 +510,8 @@ function camera(f, dt, replaying){
     const tele = mode==='tele';
     const H=[ [15,13], [20,15.5], [27,19] ][zl][tele?1:0], D=[[30,22],[38,27],[48,34]][zl][tele?1:0];
     const cx=clamp(BX*0.92,-44,44);
-    pos.set(cx, H+BY*0.2, PW/2+D); look.set(clamp(BX,-50,50), BY*0.35, BZ*0.62);
-    hfov = tele? 34 : [46,54,64][zl];
+    pos.set(cx, H+BY*0.2, PW/2+D); look.set(clamp(BX,-50,50), BY*0.35, BZ*0.62+(tele?3:3));
+    hfov = tele? 34 : [42,48,58][zl];
   } else if(mode==='end'){
     const dir=attackDir; const H=[24,30,38][zl], back=[20,27,35][zl];
     const lx=clamp(BX,-48,48);

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="theme-color" content="#0d141c"><meta name="description" content="Touchline Republic: an original football manager with 3D matches and online careers with friends.">
+<link rel="icon" href="data:,"><meta name="theme-color" content="#0d141c"><meta name="description" content="Touchline Republic: an original football manager with 3D matches and online careers with friends.">
 <title>Touchline Republic</title><style>:root{--bg:#0d141c;--panel:#141f2b;--panel2:#1a2836;--line:#243446;--txt:#dfe7ef;--mut:#8aa0b6;--acc:#21c7a8;--acc2:#ffb43a;--bad:#ff5a4d;--good:#4fd17a;--hi:#2a3d52}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:13px/1.35 "Segoe UI",system-ui,Arial,sans-serif;overflow:hidden}
@@ -77,6 +77,32 @@ table.grid td.n,table.grid th.n{text-align:right} .sel tr{cursor:pointer}
 .pill{display:inline-block;border-radius:10px;padding:1px 8px;font-size:11px;background:var(--panel2);border:1px solid var(--line)}
 .news{border-left:3px solid var(--acc);padding:4px 10px;margin:6px 0;background:var(--panel2)}
 .scroll{max-height:60vh;overflow:auto}
+
+/* style3d.css : HUD for the 3D match renderer */
+.r3-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.r3-hud{position:absolute;inset:0;pointer-events:none;font-family:'Segoe UI',system-ui,sans-serif;color:#fff;overflow:hidden}
+.r3-hud button{pointer-events:auto}
+.m-topbar,.m-overlay{z-index:5}
+.r3-sb{position:absolute;top:10px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;background:linear-gradient(180deg,rgba(12,20,30,.92),rgba(8,14,22,.92));border:1px solid rgba(255,255,255,.14);border-radius:8px;padding:5px 12px;font-weight:700;font-size:15px;box-shadow:0 4px 14px rgba(0,0,0,.45);white-space:nowrap}
+.r3-sb i{width:10px;height:18px;border-radius:2px;border:1px solid rgba(255,255,255,.5);display:inline-block}
+.r3-sb .sc{background:#fff;color:#0b1520;border-radius:5px;padding:1px 10px;font-size:17px;letter-spacing:1px}
+.r3-sb .clk{color:#ffd24d;font-variant-numeric:tabular-nums;margin-left:4px;min-width:48px}
+.r3-rs{position:absolute;top:52px;left:50%;transform:translateX(-50%);display:none;background:rgba(12,20,30,.85);padding:3px 12px;border-radius:5px;font-size:12px;font-weight:700;letter-spacing:1px;color:#ffd24d}
+.r3-flash{position:absolute;top:34%;left:50%;transform:translateX(-50%);text-align:center;display:none;background:rgba(8,14,22,.78);border-left:5px solid #ffd24d;border-right:5px solid #ffd24d;padding:8px 34px;border-radius:6px}
+.r3-flash .ft{font-size:34px;font-weight:900;letter-spacing:3px;text-shadow:0 2px 8px rgba(0,0,0,.6)}
+.r3-flash .fs{font-size:15px;color:#dfe7ef}
+.r3-tick{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);width:min(680px,92vw);text-align:center;background:rgba(8,14,22,.72);border-radius:8px;padding:6px 12px;font-size:13px;line-height:1.35}
+.r3-tick .c0{color:#9fb1c4;font-size:12px;min-height:1px} .r3-tick .c1{color:#fff} .r3-tick .c1.hot{color:#ffd24d;font-weight:700}
+.r3-radar{position:absolute;left:12px;bottom:12px;border-radius:4px;border:1px solid rgba(255,255,255,.25);width:168px;height:109px}
+.r3-cp{position:absolute;left:0;top:0;display:none;margin:-44px 0 0 -34px;width:68px;text-align:center;font-size:11px;font-weight:700;text-shadow:0 1px 3px #000}
+.r3-cp .en,.r3-cp .pw{height:4px;background:rgba(0,0,0,.55);border-radius:2px;margin-top:2px;overflow:hidden} .r3-cp .en i,.r3-cp .pw i{display:block;height:100%;width:100%}
+.r3-cp .pw{display:none;height:6px}
+.r3-replay{position:absolute;top:56px;left:14px;display:none;align-items:center;gap:10px;background:#d8322a;color:#fff;font-weight:900;letter-spacing:3px;padding:5px 12px;border-radius:5px;font-size:14px;animation:r3p 1.2s infinite}
+.r3-replay button{background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.5);color:#fff;border-radius:4px;padding:2px 10px;font-size:12px;letter-spacing:0;font-weight:600}
+@keyframes r3p{50%{opacity:.78}}
+.r3-opts{position:absolute;top:44px;right:14px;display:flex;gap:6px;align-items:center;font-size:11px;color:#8aa0b6}
+.r3-opts button{background:rgba(10,16,24,.8);color:#dfe7ef;border:1px solid rgba(255,255,255,.18);border-radius:4px;padding:4px 8px;font-size:11px}
+@media(max-width:700px){.r3-sb{font-size:13px;padding:4px 8px;gap:5px}.r3-sb .sc{font-size:15px}.r3-radar{width:112px;height:73px;bottom:auto;top:44px;left:8px}.r3-tick{bottom:96px;font-size:12px}.r3-flash .ft{font-size:24px}.r3-opts{top:84px}.r3-replay{top:120px}.m-topbar{top:6px;right:6px;flex-wrap:wrap;justify-content:flex-end;max-width:46vw}}
 </style>
 <script src="lib/peerjs.min.js"></script>
 <script type="module">
@@ -1603,7 +1629,7 @@ function buildStadium(scene){
   // stands: [axis, offset, length, depth, rise, roofH]
   const defs=[
     {axis:'x', sign:-1, len:PL+14, start:PW/2+8, depth:24, base:1.2, rise:15, roof:21},   // far stand (seen on broadcast)
-    {axis:'x', sign: 1, len:PL+14, start:PW/2+8, depth:16, base:1.2, rise:9,  roof:0},    // near (camera) stand, lower, no roof
+    {axis:'x', sign: 1, len:PL+14, start:PW/2+8, depth:14, base:1.2, rise:5,  roof:0},    // near (camera) stand, lower, no roof
     {axis:'z', sign:-1, len:PW+10, start:PL/2+8, depth:20, base:1.2, rise:12, roof:17},
     {axis:'z', sign: 1, len:PW+10, start:PL/2+8, depth:20, base:1.2, rise:12, roof:17}];
   for(const d of defs){
@@ -1975,8 +2001,8 @@ function camera(f, dt, replaying){
     const tele = mode==='tele';
     const H=[ [15,13], [20,15.5], [27,19] ][zl][tele?1:0], D=[[30,22],[38,27],[48,34]][zl][tele?1:0];
     const cx=clamp(BX*0.92,-44,44);
-    pos.set(cx, H+BY*0.2, PW/2+D); look.set(clamp(BX,-50,50), BY*0.35, BZ*0.62);
-    hfov = tele? 34 : [46,54,64][zl];
+    pos.set(cx, H+BY*0.2, PW/2+D); look.set(clamp(BX,-50,50), BY*0.35, BZ*0.62+(tele?3:3));
+    hfov = tele? 34 : [42,48,58][zl];
   } else if(mode==='end'){
     const dir=attackDir; const H=[24,30,38][zl], back=[20,27,35][zl];
     const lx=clamp(BX,-48,48);
@@ -2107,7 +2133,8 @@ function start(o){
   const as = matchSide(o.away, o.players, o.awayLU, clash?'away':'home', o.awayTac, o.awayDuties);
   if(TR.World.colDist(hs.kit.shirt, as.kit.shirt)<120) as.kit = Object.assign({}, as.kit, {shirt:'#f2f2f2', shorts:'#1b1b1b', socks:'#f2f2f2'});
   const layer=document.getElementById('matchLayer'); layer.innerHTML=''; layer.style.display='block';
-  const cv=document.createElement('canvas'); layer.appendChild(cv);
+  const use3d = (TR.Settings||{}).render3d!==false && TR.R3 && TR.R3.available() && o.mode!=='highlights';
+  const cv=document.createElement('canvas'); if(!use3d) layer.appendChild(cv);
   const ov=document.createElement('div'); ov.className='m-overlay'; ov.style.display='none'; layer.appendChild(ov);
   const bar=document.createElement('div'); bar.className='m-topbar'; layer.appendChild(bar);
   const settings = TR.Settings || {};
@@ -2115,10 +2142,11 @@ function start(o){
     onHalf: ()=> halftime(), onEnd: r=> fulltime(r) });
   M.autoSwitch = settings.autoSwitch!==false;
   TR.Render.Rn.zoomLv = settings.zoom==null?1:settings.zoom;
-  const ctx=cv.getContext('2d');
-  RUN = { M, o, cv, ctx, ov, layer, paused:false, acc:0, last:performance.now(), raf:0, fps:60, fpsAcc:0, fpsN:0, speed: o.mode==='watch'?2:1, done:false, hint: o.mode==='play'?14:0 };
+  const ctx=use3d? null : cv.getContext('2d');
+  RUN = { use3d, M, o, cv, ctx, ov, layer, paused:false, acc:0, last:performance.now(), raf:0, fps:60, fpsAcc:0, fpsN:0, speed: o.mode==='watch'?2:1, done:false, hint: o.mode==='play'?14:0 };
   TR.Input.active=true;
   function resize(){ const dpr=Math.min(window.devicePixelRatio||1, 1.5); cv.width=Math.floor(layer.clientWidth*dpr); cv.height=Math.floor(layer.clientHeight*dpr); cv.style.width=layer.clientWidth+'px'; cv.style.height=layer.clientHeight+'px'; RUN.dpr=dpr; }
+  if(use3d){ const ok=TR.R3.start(layer, TR.R3.infoFrom(M,{night:o.night}), {mySide:M.user}); if(!ok){ RUN.use3d=false; layer.insertBefore(cv,layer.firstChild); } else { layer.insertBefore(ov,null); layer.appendChild(bar); } }
   resize(); RUN.onResize=resize; window.addEventListener('resize', resize);
   bar.innerHTML = o.mode==='highlights' ? `<span class="fps" style="color:#ffcf3d">HIGHLIGHTS: quiet spells fast-forwarded</span><button data-a="pause">Pause (Esc)</button><button data-a="simrest">Skip to full time</button>` : o.mode==='watch' ? `<button data-a="pause">Pause (Esc)</button><button data-s="1">1x</button><button data-s="2">2x</button><button data-s="4">4x</button><button data-s="8">8x</button><button data-a="simrest">Sim to end</button>` : `<button data-a="pause">Pause (Esc)</button><button data-a="help">Controls</button><span class="fps"></span>`;
   bar.onclick=e=>{ const b=e.target.closest('button'); if(!b) return; if(b.dataset.s){ RUN.speed=+b.dataset.s; } else if(b.dataset.a==='pause') pause(); else if(b.dataset.a==='help') pause('controls'); else if(b.dataset.a==='simrest') simRest(); b.blur(); };
@@ -2132,13 +2160,16 @@ function loop(now){
   R_.fpsAcc+=dt; R_.fpsN++; if(R_.fpsAcc>1){ R_.fps=Math.round(R_.fpsN/R_.fpsAcc); R_.fpsAcc=0; R_.fpsN=0; const f=R_.layer.querySelector('.fps'); if(f) f.textContent=R_.fps+' fps'; }
   TR.Input.poll(dt);
   if(TR.Input.s.pause.pressed && !R_.done){ if(R_.paused) resume(); else if(M.state!=='halftime' && M.state!=='full') pause(); }
-  if(!R_.paused){
+  const replaying = R_.use3d && TR.R3.busy;
+  if(!R_.paused && !replaying){
     if(R_.o.mode==='highlights'){ const b=M.ball; const dG=Math.min(b.x,105-b.x); R_.speed = (M.state==='goal'||(M.state==='restart'&&M.restart&&(M.restart.type==='penalty'||M.restart.type==='corner'))||(M.state==='play'&&dG<26)||M.flash)? 1.25 : 14; }
     R_.acc += dt*R_.speed; let n=0;
     const cap = R_.speed>4? 240 : 12;
     while(R_.acc>=TR.Match.DT && n<cap){ TR.Match.step(M, TR.Match.DT, TR.Input); R_.acc-=TR.Match.DT; n++; if(n===1) TR.Input.clearEdges(); if(!RUN) return; }
     if(n>=cap) R_.acc=0;
   }
+  if(R_.use3d){ try{ TR.R3.render(TR.R3.snap(M), dt); }catch(e){ console.error('3D render failed, using classic', e); TR.R3.stop(); R_.use3d=false; R_.layer.insertBefore(R_.cv,R_.layer.firstChild); R_.ctx=R_.cv.getContext('2d'); R_.onResize(); }
+    if(RUN) RUN.raf=requestAnimationFrame(loop); return; }
   const c=R_.ctx; c.setTransform(R_.dpr,0,0,R_.dpr,0,0);
   TR.Render.draw(M, c, R_.cv.width/R_.dpr, R_.cv.height/R_.dpr);
   if(R_.hint>0 && !R_.paused){ R_.hint-=dt; const W=R_.cv.width/R_.dpr; c.globalAlpha=Math.min(1,R_.hint); c.fillStyle='rgba(10,16,24,0.85)'; c.fillRect(W/2-330,92,660,26); c.fillStyle='#dfe7ef'; c.font='600 13px Segoe UI'; c.textAlign='center'; c.textBaseline='middle'; c.fillText('WASD/Arrows move  Shift sprint  J/Z pass  K/X shoot (hold)  L/C through  I/V lob  U/B skill  Q switch  Esc pause', W/2, 105); c.globalAlpha=1; }
@@ -2233,7 +2264,7 @@ function simRest(){
   fulltime(TR.Match.result(M));
 }
 function finish(res){
-  const R_=RUN; if(!R_) return; cancelAnimationFrame(R_.raf); window.removeEventListener('resize', R_.onResize);
+  const R_=RUN; if(!R_) return; cancelAnimationFrame(R_.raf); window.removeEventListener('resize', R_.onResize); if(R_.use3d) TR.R3.stop();
   R_.layer.style.display='none'; R_.layer.innerHTML=''; TR.Input.active=false; TR.Audio.stopCrowd(); RUN=null;
   if(R_.o.onDone) R_.o.onDone(res);
 }
@@ -2897,7 +2928,7 @@ function exportSave(){ save(); const blob=new Blob([serialize()],{type:'applicat
 function importSave(text){ const g=JSON.parse(text); if(!g || !g.clubs || !g.players || !(g.userClubId||g.humans)) throw new Error('bad save'); G=normalize(g); TR.setUid(Math.max(G.uid||0,TR.getUid())); save(); }
 function deleteSave(){ localStorage.removeItem(KEY); G=null; }
 
-TR.Career={ get G(){return G;}, newCareer, load, save, hasSave, exportSave, importSave, deleteSave, advance, finishUserMatch, applyResult, table, position, club, me, squad, wageBill, dateOf, fmtDate, windowOpen,
+TR.Career={ get G(){return G;}, serialize, newCareer, load, save, hasSave, exportSave, importSave, deleteSave, advance, finishUserMatch, applyResult, table, position, club, me, squad, wageBill, dateOf, fmtDate, windowOpen,
   nextUserFixture, validateUserLineup, autoFixLineup, lineupFor, aiTactics, makeBid, personalTerms, completeTransfer, loanRequest, signFree, renewContract, releasePlayer, answerBid, searchPlayers, knowledge, scout, scoutPos,
   askingPrice, wageDemand, interested, moveBudget, upgrade, takeJob, ordinal, clubName, CUP_NAMES, CUP_WEEKS, LEAGUE_START, SEASON_WEEKS, FOCUS, scoutReport, seasonEnd, weekly, playSim, inXI,
   // multi-manager
@@ -3172,12 +3203,12 @@ function clubView(){ const g=G(), u=C().me(); const m=g.manager;
   return `<h2>${kitSw(u)} ${esc(u.name)}</h2><div class="cards"><div class="card-p"><h3>Club</h3><p>${esc(u.nick)}, founded ${u.founded}. ${esc(u.stadium)} (${u.cap.toLocaleString()}). Reputation ${u.rep}/100.</p>
     <div class="form-row"><label>Training facilities</label><b>${u.facilities}/5</b><button class="small" data-up="facilities">Upgrade</button></div><div class="form-row"><label>Youth academy</label><b>${u.youth}/5</b><button class="small" data-up="youth">Upgrade</button></div><p class="muted">Upgrades need board approval (confidence 45%+) and money in the bank. Better facilities improve development and recovery; a better academy brings better youth intakes every March (week 30).</p></div>
    <div class="card-p"><h3>Manager: ${esc(m.name)}</h3><p>Matches ${m.games}: ${m.w} won, ${m.d} drawn, ${m.l} lost (${m.games?Math.round(m.w/m.games*100):0}% wins).</p><p>Clubs: ${m.clubs.map(id=>esc(C().clubName(id))).join(', ')}</p><h4>Honours</h4>${m.trophies.map(t=>`<div>&#127942; ${esc(t)}</div>`).join('')||'<p class="muted">None yet.</p>'}</div>
-   <div class="card-p"><h3>Save</h3><p class="muted">The career autosaves to this browser every week. Export a copy to keep it safe or move it to another PC.</p><div class="m-actions" style="justify-content:flex-start;flex-wrap:wrap"><button data-s="save">Save now</button><button data-s="export">Export save file</button><button data-s="import">Import save file</button><button class="danger" data-s="delete">Delete career</button></div><input type="file" id="impFile2" accept=".json" style="display:none"></div>
+   <div class="card-p"><h3>Save</h3><p class="muted">The career autosaves to this browser every week. Export a copy to keep it safe or move it to another PC.</p><div class="m-actions" style="justify-content:flex-start;flex-wrap:wrap"><button data-s="save">Save now</button><button data-s="slots">Saved games</button><button data-s="export">Export save file</button><button data-s="import">Import save file</button><button class="danger" data-s="delete">Delete career</button></div><input type="file" id="impFile2" accept=".json" style="display:none"></div>
    ${g.sacked&&g.jobOffers?`<div class="card-p"><h3>Job offers</h3>${g.jobOffers.map(id=>`<div class="form-row">${esc(C().clubName(id))} (${DIVS()[C().club(id).div]}) <button class="small primary" data-job="${id}">Accept</button></div>`).join('')}</div>`:''}
    <div class="card-p"><h3>History</h3>${g.history.length?`<table class="grid"><tr><th>Season</th><th>Your finish</th><th>Champions</th><th>Cup</th></tr>${g.history.map(h=>`<tr><td>${h.season}/${(h.season+1)%100}</td><td>${C().ordinal(h.userPos)} (${DIVS()[h.userDiv]})</td><td>${esc(C().clubName(h.champions[0]))}</td><td>${h.cup?esc(C().clubName(h.cup)):'-'}</td></tr>`).join('')}</table>`:'<p class="muted">First season in progress.</p>'}</div></div>`; }
 binders.club=el=>{ el.querySelectorAll('[data-up]').forEach(b=>b.onclick=()=>{ const r=C().upgrade(b.dataset.up); TR.UI.toast(r.msg); C().save(); render(); });
   el.querySelectorAll('[data-job]').forEach(b=>b.onclick=()=>{ C().takeJob(+b.dataset.job); view='home'; render(); });
-  el.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{ const a=b.dataset.s; if(a==='save'){ C().save(); TR.UI.toast('Saved'); } if(a==='export') C().exportSave(); if(a==='import'){ const f=el.querySelector('#impFile2'); f.onchange=()=>{ const r=new FileReader(); r.onload=()=>{ try{ C().importSave(r.result); TR.UI.toast('Imported'); render(); }catch(e){ alert('Not a valid save file.'); } }; r.readAsText(f.files[0]); }; f.click(); }
+  el.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{ const a=b.dataset.s; if(a==='save'){ C().save(); TR.UI.toast('Saved'); } if(a==='slots') TR.Store.slotsModal('career', ()=>{ view='home'; render(); }); if(a==='export') C().exportSave(); if(a==='import'){ const f=el.querySelector('#impFile2'); f.onchange=()=>{ const r=new FileReader(); r.onload=()=>{ try{ C().importSave(r.result); TR.UI.toast('Imported'); render(); }catch(e){ alert('Not a valid save file.'); } }; r.readAsText(f.files[0]); }; f.click(); }
     if(a==='delete' && confirm('Delete this career for good? Export it first if you might want it back.')){ C().deleteSave(); TR.UI.title(); } }); };
 
 // ---------- STATS ----------
@@ -3259,6 +3290,92 @@ function load(){ try{ C().load(); }catch(e){ alert('The saved career could not b
 TR.CareerUI={show, render, newCareer, load, playerModal};
 })();
 
+/* ==== store.js ==== */
+// ---------- store.js : local save slots (IndexedDB, localStorage fallback), export/import ----------
+'use strict';
+(function(){
+const TRn = (typeof window!=='undefined' ? (window.TR=window.TR||{}) : {});
+const FMT='trsave', VER=1, DB='touchline_republic', STORE='slots', LS_PREFIX='tr_slot_', LS_KEY='tr_career_v1';
+const MAX_SLOTS=12;   // manual slots kept (autosave is extra)
+
+// ----- meta + envelope (pure, testable) -----
+function metaOf(g){
+  const hum=g.humans&&g.humans[g.persp]; const clubId = g.userClubId!=null ? g.userClubId : (hum&&hum.clubId);
+  const cl=(g.clubs||[]).find(c=>c.id===clubId); const mgr=(g.manager)||(hum&&hum.manager)||{};
+  return {club:cl?cl.name:'Unknown club', season:g.year, week:g.week, manager:mgr.name||'', division:cl?cl.div:null, online:!!g.mp, ts:Date.now()};
+}
+function pack(jsonStr, id, name){ const g=JSON.parse(jsonStr); if(!g||!g.clubs||!g.players) throw new Error('bad save');
+  return {fmt:FMT, v:VER, id, name:name||id, meta:metaOf(g), size:jsonStr.length, data:jsonStr}; }
+// accepts an envelope object/string or a plain career json; returns {json, meta}
+function unpack(text){ const o=typeof text==='string'?JSON.parse(text):text;
+  if(o&&o.fmt===FMT){ if(o.v>VER) throw new Error('save is from a newer version'); const g=JSON.parse(o.data); if(!g.clubs||!g.players) throw new Error('bad save'); return {json:o.data, meta:o.meta||metaOf(g), name:o.name}; }
+  if(o&&o.clubs&&o.players&&(o.userClubId!=null||o.humans)) return {json:typeof text==='string'?text:JSON.stringify(o), meta:metaOf(o)};
+  throw new Error('not a Touchline Republic save'); }
+
+// ----- backends: {get,put,del,all} all return promises -----
+function memBackend(){ const m=new Map(); return {name:'mem', get:async k=>m.get(k)||null, put:async(k,v)=>{m.set(k,JSON.parse(JSON.stringify(v)));}, del:async k=>{m.delete(k);}, all:async()=>[...m.values()]}; }
+function lsBackend(ls){ const idx=()=>{ const a=[]; for(let i=0;i<ls.length;i++){ const k=ls.key(i); if(k&&k.startsWith(LS_PREFIX)) a.push(k); } return a; };
+  return {name:'localStorage', get:async k=>{ const s=ls.getItem(LS_PREFIX+k); return s?JSON.parse(s):null; }, put:async(k,v)=>{ ls.setItem(LS_PREFIX+k, JSON.stringify(v)); }, del:async k=>{ ls.removeItem(LS_PREFIX+k); }, all:async()=>idx().map(k=>JSON.parse(ls.getItem(k)))}; }
+function idbBackend(idb){ let dbp=null;
+  const open=()=>dbp||(dbp=new Promise((res,rej)=>{ const r=idb.open(DB,1); r.onupgradeneeded=()=>r.result.createObjectStore(STORE,{keyPath:'id'}); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); r.onblocked=()=>rej(new Error('blocked')); }));
+  const tx=(mode,fn)=>open().then(db=>new Promise((res,rej)=>{ const t=db.transaction(STORE,mode); const rq=fn(t.objectStore(STORE)); t.oncomplete=()=>res(rq&&rq.result); t.onerror=()=>rej(t.error); t.onabort=()=>rej(t.error||new Error('aborted')); }));
+  return {name:'indexedDB', get:k=>tx('readonly',s=>s.get(k)).then(v=>v||null), put:(k,v)=>tx('readwrite',s=>s.put(v)), del:k=>tx('readwrite',s=>s.delete(k)), all:()=>tx('readonly',s=>s.getAll()).then(v=>v||[])}; }
+
+function create(backend){
+  const S={backend, lastError:null};
+  const wrap=async(f)=>{ try{ return await f(); }catch(e){ S.lastError=e; throw e; } };
+  S.saveJson=(id,jsonStr,name)=>wrap(async()=>{ const env=pack(jsonStr,id,name); await backend.put(id,env);
+    if(id!=='auto'){ const l=(await backend.all()).filter(e=>e.id!=='auto'&&e.id!==id).sort((a,b)=>b.meta.ts-a.meta.ts); for(const old of l.slice(MAX_SLOTS-1)) await backend.del(old.id); }
+    return env.meta; });
+  S.list=()=>wrap(async()=>(await backend.all()).filter(e=>e&&e.fmt===FMT).map(e=>({id:e.id,name:e.name,meta:e.meta,size:e.size})).sort((a,b)=>b.meta.ts-a.meta.ts));
+  S.loadJson=(id)=>wrap(async()=>{ const e=await backend.get(id); if(!e) throw new Error('no such slot'); return unpack(e).json; });
+  S.remove=(id)=>wrap(()=>backend.del(id));
+  S.importText=(text,id)=>wrap(async()=>{ const u=unpack(text); id=id||('imp'+Date.now().toString(36)); await S.saveJson(id,u.json,'Imported: '+u.meta.club); return {id, json:u.json, meta:u.meta}; });
+  return S;
+}
+
+const api={FMT,VER,metaOf,pack,unpack,create,memBackend,lsBackend,idbBackend,MAX_SLOTS};
+if(typeof window==='undefined' || typeof document==='undefined'){ if(typeof module!=='undefined') module.exports=api; return; }
+
+// ----- browser wiring -----
+let backend; try{ backend = window.indexedDB ? idbBackend(window.indexedDB) : lsBackend(localStorage); }catch(e){ backend=lsBackend(localStorage); }
+let S=create(backend);
+// if IndexedDB is unusable (private mode, file://), fall back to localStorage on first failure
+async function safe(fn){ try{ return await fn(S); }catch(e){ if(S.backend.name==='indexedDB'){ S=create(lsBackend(localStorage)); api.store=S; return await fn(S); } throw e; } }
+const C=()=>TRn.Career;
+const toast=m=>{ if(TRn.UI&&TRn.UI.toast) TRn.UI.toast(m); };
+function curJson(){ return C().serialize(); }
+function saveSlot(id,name){ return safe(s=>s.saveJson(id,curJson(),name)); }
+function autosave(){ return saveSlot('auto','Autosave').catch(e=>{ console.warn('autosave failed',e); }); }
+// hook every career save: keep the classic localStorage copy (so Continue works) and mirror to a slot
+if(C()&&!C().saveHook){ C().saveHook=function(g){ let ok=true;
+  try{ localStorage.setItem(LS_KEY, C().serialize()); }catch(e){ ok=false; console.warn('localStorage full, using slots only'); }
+  autosave(); return ok; }; }
+function download(name,text){ const b=new Blob([text],{type:'application/json'}); const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},500); }
+function exportFile(){ C().save(); const g=C().G; download(`TouchlineRepublic_${C().me().short||'club'}_${g.year}_w${g.week}.json`, curJson()); }
+function pickFile(cb){ const f=document.createElement('input'); f.type='file'; f.accept='.json,.trsave'; f.onchange=()=>{ const file=f.files[0]; if(!file) return; const r=new FileReader(); r.onload=()=>cb(String(r.result)); r.readAsText(file); }; f.click(); }
+async function loadSlot(id){ const json=await safe(s=>s.loadJson(id)); C().load(json); try{ localStorage.setItem(LS_KEY, C().serialize()); }catch(e){} return C().G; }
+async function importText(text){ const r=await safe(s=>s.importText(text)); C().load(r.json); C().save(); return r.meta; }
+const ago=ts=>{ const m=Math.round((Date.now()-ts)/60000); return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' d ago'; };
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function slotsModal(mode, onLoaded){ // mode 'title' (load only) or 'career' (save + load)
+  const m=TRn.UI.modal('<h2>Saved games</h2><div id="slotBody" class="muted">Loading...</div>');
+  const body=m.el.querySelector('#slotBody');
+  async function draw(){ let list=[]; try{ list=await safe(s=>s.list()); }catch(e){ body.innerHTML='Could not read saved games.'; return; }
+    body.className=''; body.innerHTML=`${mode==='career'?'<div class="m-actions" style="justify-content:flex-start"><button class="small primary" data-k="new">Save to new slot</button></div>':''}
+      ${list.length?`<table class="grid slots"><tr><th>Save</th><th>Club</th><th>Season</th><th>When</th><th></th></tr>${list.map(e=>`<tr><td>${esc(e.name)}</td><td>${esc(e.meta.club)}</td><td>${e.meta.season}/${(e.meta.season+1)%100} wk ${e.meta.week}</td><td>${ago(e.meta.ts)}</td><td style="white-space:nowrap"><button class="small primary" data-k="load" data-id="${esc(e.id)}">Load</button> ${mode==='career'&&e.id!=='auto'?`<button class="small" data-k="over" data-id="${esc(e.id)}">Overwrite</button> `:''}<button class="small danger" data-k="del" data-id="${esc(e.id)}">Delete</button></td></tr>`).join('')}</table>`:'<p class="muted">No saved games yet. The game autosaves every week.</p>'}
+      <p class="muted">Stored in this browser (${esc(S.backend.name)}). Use Export to keep a file copy.</p>`; }
+  body.onclick=async e=>{ const b=e.target.closest('button'); if(!b) return; const id=b.dataset.id, k=b.dataset.k;
+    try{ if(k==='load'){ await loadSlot(id); m.close(); toast('Loaded'); if(onLoaded) onLoaded(); }
+      else if(k==='del'){ if(confirm('Delete this saved game?')){ await safe(s=>s.remove(id)); await draw(); } }
+      else if(k==='over'){ await saveSlot(id, (await safe(s=>s.list())).find(x=>x.id===id).name); toast('Saved'); await draw(); }
+      else if(k==='new'){ const n=prompt('Name this save', C().me().name+' wk '+C().G.week); if(n){ await saveSlot('s'+Date.now().toString(36), n.slice(0,40)); toast('Saved'); await draw(); } } }
+    catch(err){ alert('That did not work: '+err.message); } };
+  draw(); }
+Object.assign(api,{store:S, saveSlot, autosave, loadSlot, importText, exportFile, pickFile, slotsModal, list:()=>safe(s=>s.list()), remove:id=>safe(s=>s.remove(id)), get backendName(){return S.backend.name;}});
+TRn.Store=api;
+})();
+
 /* ==== main.js ==== */
 // ---------- main.js : boot, settings, title screen, quick match ----------
 'use strict';
@@ -3282,6 +3399,7 @@ function title(){
     ${hasSave?'<button class="primary" data-a="continue">Continue career</button>':''}
     ${hasCareer?`<button ${hasSave?'':'class="primary"'} data-a="career">New career</button>`:''}
     <button ${hasCareer?'':'class="primary"'} data-a="quick">Quick match</button>
+    ${hasCareer&&TR.Store?'<button data-a="slots">Load game</button>':''}
     ${hasCareer?'<button data-a="import">Import save file</button>':''}
     <button data-a="controls">Controls</button>
     <button data-a="settings">Settings</button>
@@ -3292,6 +3410,7 @@ function title(){
    <input type="file" id="impFile" accept=".json,.trsave" style="display:none"></div>`;
   el.onclick=e=>{ const b=e.target.closest('button'); if(!b) return; TR.Audio.resume(); TR.Audio.click(); const a=b.dataset.a;
     if(a==='quick') quickMatch(); if(a==='career') TR.CareerUI.newCareer(); if(a==='continue') TR.CareerUI.load();
+    if(a==='slots') TR.Store.slotsModal('title', ()=>TR.CareerUI.load());
     if(a==='controls') modal('<h2>Controls</h2>'+TR.MatchUI.CONTROLS_HTML);
     if(a==='settings') settingsModal();
     if(a==='import'){ const f=document.getElementById('impFile'); f.onchange=()=>{ const file=f.files[0]; if(!file) return; const r=new FileReader(); r.onload=()=>{ try{ TR.Career.importSave(r.result); toast('Save imported'); TR.CareerUI.load(); }catch(err){ alert('That file is not a valid Touchline Republic save.'); } }; r.readAsText(file); }; f.click(); }
@@ -3310,11 +3429,14 @@ function settingsModal(){
    <div class="form-row"><label>Difficulty</label><select id="sDiff"><option value=0>Amateur</option><option value=1>Pro</option><option value=2>World Class</option></select></div>
    <div class="form-row"><label>Half length (real time)</label><select id="sHalf">${HALF_OPTS.map(h=>`<option value=${h[0]}>${h[1]}</option>`).join('')}</select></div>
    <div class="form-row"><label>Camera</label><select id="sZoom"><option value=0>Close</option><option value=1>Normal</option><option value=2>Wide</option></select></div>
+   <div class="form-row"><label>Match graphics</label><select id="sR3"><option value=1>3D</option><option value=0>Classic 2D</option></select></div>
+   <div class="form-row"><label>3D quality</label><select id="sQ"><option value="auto">Auto</option><option value="low">Low</option><option value="mid">Medium</option><option value="high">High</option><option value="ultra">Ultra</option></select></div>
+   <div class="form-row"><label>Goal replays</label><select id="sRp"><option value=1>On</option><option value=0>Off</option></select></div>
    <div class="form-row"><label>Sound</label><select id="sSound"><option value=1>On</option><option value=0>Off</option></select></div>
    <div class="form-row"><label>Auto-switch player</label><select id="sAuto"><option value=1>On</option><option value=0>Off</option></select></div>`);
   const q=id=>m.el.querySelector(id);
-  q('#sDiff').value=S.difficulty; q('#sHalf').value=S.halfLen; q('#sZoom').value=S.zoom==null?1:S.zoom; q('#sSound').value=S.sound===false?0:1; q('#sAuto').value=S.autoSwitch===false?0:1;
-  m.el.querySelectorAll('select').forEach(s=>s.onchange=()=>{ S.difficulty=+q('#sDiff').value; S.halfLen=+q('#sHalf').value; S.zoom=+q('#sZoom').value; S.sound=q('#sSound').value==='1'; S.autoSwitch=q('#sAuto').value==='1'; TR.Audio.setOn(S.sound); TR.saveSettings(); });
+  q('#sDiff').value=S.difficulty; q('#sHalf').value=S.halfLen; q('#sZoom').value=S.zoom==null?1:S.zoom; q('#sSound').value=S.sound===false?0:1; q('#sR3').value=S.render3d===false?0:1; q('#sQ').value=S.quality||'auto'; q('#sRp').value=S.replays===false?0:1; q('#sAuto').value=S.autoSwitch===false?0:1;
+  m.el.querySelectorAll('select').forEach(s=>s.onchange=()=>{ S.difficulty=+q('#sDiff').value; S.halfLen=+q('#sHalf').value; S.zoom=+q('#sZoom').value; S.sound=q('#sSound').value==='1'; S.autoSwitch=q('#sAuto').value==='1'; S.render3d=q('#sR3').value==='1'; S.quality=q('#sQ').value; S.replays=q('#sRp').value==='1'; TR.Audio.setOn(S.sound); TR.saveSettings(); });
 }
 TR.UI.settingsModal=settingsModal;
 let QW=null;
