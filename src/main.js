@@ -20,6 +20,7 @@ function title(){
     ${hasSave?'<button class="primary" data-a="continue">Continue career</button>':''}
     ${hasCareer?`<button ${hasSave?'':'class="primary"'} data-a="career">New career</button>`:''}
     <button ${hasCareer?'':'class="primary"'} data-a="quick">Quick match</button>
+    ${hasCareer&&TR.Store?'<button data-a="slots">Load game</button>':''}
     ${hasCareer?'<button data-a="import">Import save file</button>':''}
     <button data-a="controls">Controls</button>
     <button data-a="settings">Settings</button>
@@ -30,6 +31,7 @@ function title(){
    <input type="file" id="impFile" accept=".json,.trsave" style="display:none"></div>`;
   el.onclick=e=>{ const b=e.target.closest('button'); if(!b) return; TR.Audio.resume(); TR.Audio.click(); const a=b.dataset.a;
     if(a==='quick') quickMatch(); if(a==='career') TR.CareerUI.newCareer(); if(a==='continue') TR.CareerUI.load();
+    if(a==='slots') TR.Store.slotsModal('title', ()=>TR.CareerUI.load());
     if(a==='controls') modal('<h2>Controls</h2>'+TR.MatchUI.CONTROLS_HTML);
     if(a==='settings') settingsModal();
     if(a==='import'){ const f=document.getElementById('impFile'); f.onchange=()=>{ const file=f.files[0]; if(!file) return; const r=new FileReader(); r.onload=()=>{ try{ TR.Career.importSave(r.result); toast('Save imported'); TR.CareerUI.load(); }catch(err){ alert('That file is not a valid Touchline Republic save.'); } }; r.readAsText(file); }; f.click(); }
@@ -48,11 +50,14 @@ function settingsModal(){
    <div class="form-row"><label>Difficulty</label><select id="sDiff"><option value=0>Amateur</option><option value=1>Pro</option><option value=2>World Class</option></select></div>
    <div class="form-row"><label>Half length (real time)</label><select id="sHalf">${HALF_OPTS.map(h=>`<option value=${h[0]}>${h[1]}</option>`).join('')}</select></div>
    <div class="form-row"><label>Camera</label><select id="sZoom"><option value=0>Close</option><option value=1>Normal</option><option value=2>Wide</option></select></div>
+   <div class="form-row"><label>Match graphics</label><select id="sR3"><option value=1>3D</option><option value=0>Classic 2D</option></select></div>
+   <div class="form-row"><label>3D quality</label><select id="sQ"><option value="auto">Auto</option><option value="low">Low</option><option value="mid">Medium</option><option value="high">High</option><option value="ultra">Ultra</option></select></div>
+   <div class="form-row"><label>Goal replays</label><select id="sRp"><option value=1>On</option><option value=0>Off</option></select></div>
    <div class="form-row"><label>Sound</label><select id="sSound"><option value=1>On</option><option value=0>Off</option></select></div>
    <div class="form-row"><label>Auto-switch player</label><select id="sAuto"><option value=1>On</option><option value=0>Off</option></select></div>`);
   const q=id=>m.el.querySelector(id);
-  q('#sDiff').value=S.difficulty; q('#sHalf').value=S.halfLen; q('#sZoom').value=S.zoom==null?1:S.zoom; q('#sSound').value=S.sound===false?0:1; q('#sAuto').value=S.autoSwitch===false?0:1;
-  m.el.querySelectorAll('select').forEach(s=>s.onchange=()=>{ S.difficulty=+q('#sDiff').value; S.halfLen=+q('#sHalf').value; S.zoom=+q('#sZoom').value; S.sound=q('#sSound').value==='1'; S.autoSwitch=q('#sAuto').value==='1'; TR.Audio.setOn(S.sound); TR.saveSettings(); });
+  q('#sDiff').value=S.difficulty; q('#sHalf').value=S.halfLen; q('#sZoom').value=S.zoom==null?1:S.zoom; q('#sSound').value=S.sound===false?0:1; q('#sR3').value=S.render3d===false?0:1; q('#sQ').value=S.quality||'auto'; q('#sRp').value=S.replays===false?0:1; q('#sAuto').value=S.autoSwitch===false?0:1;
+  m.el.querySelectorAll('select').forEach(s=>s.onchange=()=>{ S.difficulty=+q('#sDiff').value; S.halfLen=+q('#sHalf').value; S.zoom=+q('#sZoom').value; S.sound=q('#sSound').value==='1'; S.autoSwitch=q('#sAuto').value==='1'; S.render3d=q('#sR3').value==='1'; S.quality=q('#sQ').value; S.replays=q('#sRp').value==='1'; TR.Audio.setOn(S.sound); TR.saveSettings(); });
 }
 TR.UI.settingsModal=settingsModal;
 let QW=null;

@@ -654,7 +654,7 @@ function exportSave(){ save(); const blob=new Blob([serialize()],{type:'applicat
 function importSave(text){ const g=JSON.parse(text); if(!g || !g.clubs || !g.players || !(g.userClubId||g.humans)) throw new Error('bad save'); G=normalize(g); TR.setUid(Math.max(G.uid||0,TR.getUid())); save(); }
 function deleteSave(){ localStorage.removeItem(KEY); G=null; }
 
-TR.Career={ get G(){return G;}, newCareer, load, save, hasSave, exportSave, importSave, deleteSave, advance, finishUserMatch, applyResult, table, position, club, me, squad, wageBill, dateOf, fmtDate, windowOpen,
+TR.Career={ get G(){return G;}, serialize, newCareer, load, save, hasSave, exportSave, importSave, deleteSave, advance, finishUserMatch, applyResult, table, position, club, me, squad, wageBill, dateOf, fmtDate, windowOpen,
   nextUserFixture, validateUserLineup, autoFixLineup, lineupFor, aiTactics, makeBid, personalTerms, completeTransfer, loanRequest, signFree, renewContract, releasePlayer, answerBid, searchPlayers, knowledge, scout, scoutPos,
   askingPrice, wageDemand, interested, moveBudget, upgrade, takeJob, ordinal, clubName, CUP_NAMES, CUP_WEEKS, LEAGUE_START, SEASON_WEEKS, FOCUS, scoutReport, seasonEnd, weekly, playSim, inXI,
   // multi-manager
