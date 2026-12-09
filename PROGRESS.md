@@ -17,7 +17,7 @@ Folder: C:/jarvis/documents/2026-12-08/touchline-republic-v2 (git repo; v1 untou
 - [x] 8 Net layer (PeerJS host-authoritative, room codes, commands, state sync, ready/continue, force, kick, chat, rejoin) (tests/net.js green; loopback close now notifies the closing side synchronously)
 - [x] 9 Online UI (lobby, club pick/takeover, player list ready states, chat/news feed; host kick/ban/force/lock, rejoin banner, phone layout; tests/onlineui_e2e.js 3-context real PeerJS passes)
 - [x] 10 Human v human matches (host-run engine, input relay, lag fallback to watch+manage, disconnect->AI; tests/hvh.js passes; post-match flow crashes headless software-GL pages, test tolerates)
-- [ ] 11 Saves (part 1 done: store.js IndexedDB/export/import, cloud.js adapter off, rules written; online mirrors remain): IndexedDB local, online mirrors, export/import, cloud adapter
+- [x] 11 Saves: IndexedDB local, host+guest online mirrors (src/mirror.js), cloud copy under room code (gzip), resume/re-host from mirror/cloud/file, export/import; tests/mirrors.js passes (limit: cloud copy readable by same anon user only)
 - [x] 12 Firebase backend: project touchline-republic (Spark, asia-southeast1), anon auth, rules published, firebase-config.js inlined by build.py, tests/cloud.js passes; item 11 cloud adapter now ON
 - [ ] 13 Tests: engine/unit, saves, 3-context multiplayer, phone viewport, FPS
 - [ ] 14 Publish GitHub Pages (ethanelcham/touchline-republic), secrets check
