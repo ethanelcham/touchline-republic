@@ -1,0 +1,25 @@
+/* mobile.css : touch controls + small-screen layout */
+#touchUI{position:fixed;inset:0;z-index:45;pointer-events:none;display:none;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#touchUI .t-zone{position:absolute;left:0;bottom:0;width:46%;height:62%;pointer-events:auto;touch-action:none}
+#touchUI .t-base{position:absolute;width:116px;height:116px;margin:-58px 0 0 -58px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(10,16,24,.28);display:none}
+#touchUI .t-base.on{display:block}
+#touchUI .t-knob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:rgba(255,255,255,.55)}
+#touchUI .t-btns{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));width:230px;height:230px;pointer-events:none}
+#touchUI .t-btn{position:absolute;pointer-events:auto;touch-action:none;border-radius:50%;border:2px solid rgba(255,255,255,.55);background:rgba(13,20,28,.55);color:#fff;font:700 13px/1 system-ui,sans-serif;padding:0;display:flex;align-items:center;justify-content:center;-webkit-tap-highlight-color:transparent}
+#touchUI .t-btn.down{background:rgba(33,199,168,.8);transform:scale(.94)}
+#touchUI .b-shoot{right:0;bottom:0;width:92px;height:92px;font-size:15px;background:rgba(214,69,65,.6)}
+#touchUI .b-pass{right:100px;bottom:6px;width:76px;height:76px;background:rgba(36,110,200,.6)}
+#touchUI .b-through{right:6px;bottom:100px;width:70px;height:70px;background:rgba(33,160,120,.6)}
+#touchUI .b-lob{right:84px;bottom:92px;width:62px;height:62px;background:rgba(200,160,40,.55)}
+#touchUI .b-sprint{right:150px;bottom:166px;width:64px;height:64px}
+#touchUI .b-sw{right:6px;bottom:176px;width:56px;height:56px;font-size:12px}
+#touchUI .b-skill{right:78px;bottom:176px;width:0;height:0;border:0;visibility:hidden}
+#touchUI .b-skill{visibility:visible;width:56px;height:56px;border:2px solid rgba(255,255,255,.55);right:230px;bottom:100px;font-size:12px}
+#touchUI.defending .b-lob{opacity:.35}
+#touchUI .t-pause{position:absolute;pointer-events:auto;top:max(96px,calc(env(safe-area-inset-top) + 88px));right:max(8px,env(safe-area-inset-right));width:46px;height:46px;border-radius:12px;border:2px solid rgba(255,255,255,.5);background:rgba(13,20,28,.6);color:#fff;font:800 16px system-ui;padding:0;touch-action:none}
+@media (max-height:480px){ #touchUI .t-btns{transform:scale(.82);transform-origin:right bottom} #touchUI .t-zone{height:75%} }
+@media (max-width:520px) and (orientation:portrait){ #touchUI .t-zone{width:50%;height:55%} #touchUI .t-btns{transform:scale(.9);transform-origin:right bottom} }
+/* keep the 3D HUD clear of the thumbs while touch controls are up */
+.touch-on .r3-tick{bottom:auto;top:58px;left:max(150px,24%);transform:none;width:min(420px,46vw)}
+.touch-on .r3-radar{bottom:auto;top:10px;left:10px;width:120px;height:78px}
+.touch-on .r3-replay{top:100px}
