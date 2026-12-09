@@ -722,8 +722,28 @@ function makeSub(M, side, outMP, inPlayer){
   say(M, `Substitution ${t.name}: ${inPlayer.last} on for ${outMP.p.last}.`);
   return true;
 }
+// ---- shouts: temporary tactic overrides the manager can call live (they write straight into t.tac, so the AI reads them on its next decision)
+const SHOUTS={
+  push:  {name:'Push up',       desc:'Attack, high line, press and quicker tempo', set:{mentality:4, line:3, pressing:3, tempo:3}},
+  bus:   {name:'Park the bus',  desc:'Very defensive, deep line, stand off',       set:{mentality:1, line:1, pressing:1, tempo:1}},
+  press: {name:'Press hard',    desc:'Win the ball back high up the pitch',        set:{pressing:3, line:3, tempo:3}},
+  hold:  {name:'Keep the ball', desc:'Patient short passing',                      set:{tempo:1, passing:1}},
+  direct:{name:'Go direct',     desc:'Fast and direct passing',                    set:{passing:3, tempo:3}},
+  calm:  {name:'Calm down',     desc:'Balanced approach, normal tempo',            set:{mentality:3, tempo:2, pressing:2}}
+};
+const SHOUT_SECS=300; // lasts 5 game minutes
+function clearShout(M, side, silent){ const t=M.teams[side]; if(!t.shout) return; Object.assign(t.tac, t.shout.base); const nm=SHOUTS[t.shout.id].name; t.shout=null; if(!silent) say(M, `${t.name}: the "${nm}" instruction has run its course.`); }
+function setShout(M, side, id){
+  const t=M.teams[side], sh=SHOUTS[id]; if(!sh) return false;
+  if(t.shout) clearShout(M, side, true);
+  const base={}; for(const k in sh.set) base[k]=t.tac[k];
+  Object.assign(t.tac, sh.set); t.shout={id, base, until:M.gameSec+SHOUT_SECS};
+  say(M, `${t.name} manager shouts: "${sh.name}!"`); return true;
+}
+// manager changed tactics by hand: the shout (if any) is dropped and the manual values stand
+function dropShout(M, side){ const t=M.teams[side]; if(t.shout) t.shout=null; }
 function aiSubs(M, t){
-  if(M.user===t.side || t.subsLeft<=0) return;
+  if(M.user===t.side || M.managed===t.side || t.subsLeft<=0) return;
   const min=M.gameSec/60;
   if(min<55 && !t.players.some(p=>p.injured&&!p.off)) return;
   for(const mp of active(t)){
@@ -744,6 +764,7 @@ function step(M, dt, inp){
   const b=M.ball;
   // clock
   if(M.state!=='goal') M.gameSec += dt*M.gameScale;
+  for(const t of M.teams) if(t.shout && M.gameSec>=t.shout.until) clearShout(M, t.side);
   const halfEnd = (M.half===1?2700:5400) + M.added;
   if(M.gameSec>=halfEnd && M.state==='play' && (!b.owner || !inBoxOf(b.owner.team,b.x,b.y)) && !b.shot){ endHalf(M); return; }
   if(M.gameSec>=halfEnd+60) { endHalf(M); return; }
@@ -852,5 +873,5 @@ function result(M){
   return res;
 }
 
-TR.Match = { create, step, startSecondHalf, makeSub, result, minuteStr, active, slotOf, PL, PW, GY1, GY2, GH, DT, BOXD, BOXY1, BOXY2, at, ax, goalX, opp:(M,t)=>opp(M,t) };
+TR.Match = { SHOUTS, setShout, clearShout, dropShout, create, step, startSecondHalf, makeSub, result, minuteStr, active, slotOf, PL, PW, GY1, GY2, GH, DT, BOXD, BOXY1, BOXY2, at, ax, goalX, opp:(M,t)=>opp(M,t) };
 })();

@@ -8,10 +8,10 @@ const PL=105, PW=68, GH=2.44, GW=7.32;
 const SKIN=['#f1c9a5','#d9a27a','#b57a4f','#8a5634','#5e3a22','#f5d6bb'];
 const HAIR=['#1a1410','#3b2a1a','#6b4a2a','#d8b56a','#111111','#8c3b1c'];
 const QUALITY={
-  low:  {pr:0.6,  shadows:false, crowd:0.14, tex:1024, label:'LOW'},
-  mid:  {pr:0.9,  shadows:false, crowd:0.65,tex:2048, label:'MID'},
-  high: {pr:1.25, shadows:true,  sm:1024, crowd:1, tex:2048, label:'HIGH'},
-  ultra:{pr:2,    shadows:true,  sm:2048, crowd:1, tex:4096, label:'ULTRA'}
+  low:  {pr:0.6,  aa:false, shadows:false, crowd:0.14, tex:1024, geo:0, ball:[10,8],  far:260, fogN:90,  fogF:230, label:'LOW'},
+  mid:  {pr:0.9,  aa:false, shadows:false, crowd:0.65,tex:2048, geo:1, ball:[16,12], far:380, fogN:140, fogF:340, label:'MID'},
+  high: {pr:1.25, aa:true,  shadows:true,  sm:1024, crowd:1, tex:2048, geo:2, ball:[20,14], far:600, fogN:160, fogF:420, label:'HIGH'},
+  ultra:{pr:2,    aa:true,  shadows:true,  sm:2048, crowd:1, tex:4096, geo:2, ball:[24,16], far:600, fogN:160, fogF:420, label:'ULTRA'}
 };
 const QORDER=['low','mid','high','ultra'];
 const CAMS=[['broadcast','Broadcast'],['tele','Close'],['end','End to end'],['tactical','Tactical'],['player','Player cam']];
@@ -73,11 +73,21 @@ function skyTexture(night){ return canvasTex(8,256,(g,w,h)=>{ const r=g.createLi
   g.fillStyle=r; g.fillRect(0,0,w,h); }); }
 
 // ------------------------------------------------------------------ scene (built once)
+function makeRenderer(aa){
+  const r=new T.WebGLRenderer({antialias:!!aa, powerPreference:'high-performance'});
+  r.setPixelRatio(1); r.shadowMap.type=T.PCFSoftShadowMap; r.domElement.className='r3-canvas'; r.userAA=!!aa; return r;
+}
+// quality chosen for this match: explicit setting, or (auto) the best level this device is expected to hold
+function startQuality(){
+  const st=(TR.Settings||{}).quality;
+  if(st && st!=='auto' && QUALITY[st]) return Object.assign({key:st},QUALITY[st]);
+  let k= isTouchDev()? 'mid' : 'high';
+  if(S && S.autoCap && QORDER.indexOf(S.autoCap)<QORDER.indexOf(k)) k=S.autoCap;
+  return Object.assign({key:k},QUALITY[k]);
+}
 function build(){
   T=window.THREE;
-  const renderer=new T.WebGLRenderer({antialias:!((TR.Settings||{}).quality==='low'||isPhone()), powerPreference:'high-performance'});
-  renderer.setPixelRatio(1); renderer.shadowMap.type=T.PCFSoftShadowMap;
-  renderer.domElement.className='r3-canvas';
+  const renderer=makeRenderer(startQuality().aa);
   const scene=new T.Scene();
   const camera=new T.PerspectiveCamera(30,16/9,0.5,600);
   S={renderer, scene, camera, q:null, built:false};
@@ -257,9 +267,11 @@ function start(layer, info, opts){
   V={ layer, info, opts, figs:new Map(), anim:{}, cam:{pos:new T.Vector3(0,30,70), look:new T.Vector3(), mode:null, fovS:30}, last:null, t:0,
       buf:[], replay:null, prevState:null, ex:0, kickSeq:null, fps:60, fpsAcc:0, fpsN:0, lowT:0, hiT:0, autoQ: (st.quality||'auto')==='auto',
       night: info.night!=null? info.night : Math.random()<0.6, hudEls:{}, lastCommKey:'', refs:[{x:52.5,y:28},{x:52.5,y:-0.8},{x:52.5,y:68.8}] };
-  layer.appendChild(S.renderer.domElement);
   buildHUD(layer);
-  setQuality(st.quality && st.quality!=='auto'? st.quality : (isPhone()? 'mid' : 'high'), true);
+  const sq=startQuality();
+  if(S.renderer.userAA!==sq.aa){ const old=S.renderer; S.renderer=makeRenderer(sq.aa); old.dispose(); S.pitchTexSize=0; }   // antialias is fixed at context creation, so swap the renderer
+  layer.appendChild(S.renderer.domElement);
+  setQuality(sq.key, true);
   // palettes
   S.scene.background = V.night? S.sky.night : S.sky.day;
   S.scene.fog.color.set(V.night? 0x0d1626 : 0xa8c6e0);
@@ -281,6 +293,7 @@ function start(layer, info, opts){
   return true;
 }
 function isPhone(){ return Math.min(screen.width,screen.height)<600 || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent); }
+function isTouchDev(){ try{ return isPhone() || (navigator.maxTouchPoints>0 && matchMedia('(pointer:coarse)').matches); }catch(e){ return isPhone(); } }
 function portrait(){ const l=V&&V.layer; return l && l.clientHeight>l.clientWidth*1.05; }
 function onResize(){ if(!V) return; const w=V.layer.clientWidth||innerWidth, h=V.layer.clientHeight||innerHeight; S.renderer.setSize(w,h,true); S.camera.aspect=w/h; S.camera.updateProjectionMatrix(); }
 function setQuality(q, initial){
@@ -294,9 +307,25 @@ function setQuality(q, initial){
   const ts = isPhone()? Math.min(Q.tex,2048) : Q.tex;
   if(S.pitchTexSize!==ts){ if(S.pitchMat.map) S.pitchMat.map.dispose(); S.pitchMat.map=pitchTexture(ts); S.pitchMat.map.anisotropy=Q.shadows?8:2; S.pitchMat.needsUpdate=true; S.pitchTexSize=ts; }
   S.trail.visible = q!=='low';
+  if(S.sphGeo!==Q.geo){ const o=S.spheres.geometry; S.spheres.geometry=new T.IcosahedronGeometry(0.5,Q.geo); o.dispose(); S.sphGeo=Q.geo; }
+  if(S.ballSeg!==Q.ball[0]){ const o=S.ball.geometry; S.ball.geometry=new T.SphereGeometry(0.11,Q.ball[0],Q.ball[1]); o.dispose(); S.ballSeg=Q.ball[0]; }
+  S.camera.far=Q.far; S.camera.updateProjectionMatrix(); S.scene.fog.near=Q.fogN; S.scene.fog.far=Q.fogF;
   if(V){ V.lowT=0; V.hiT=0; if(V.onResize) V.onResize(); const b=V.hudEls.q; if(b) b.textContent='GFX '+(V.autoQ?'AUTO ':'')+Q.label; }
-  if(!initial && TR.UI && TR.UI.toast && V && V.autoQ) TR.UI.toast('Graphics set to '+Q.label+' for a smooth frame rate');
+
 }
+// Auto quality: one sample per second. Steps down one level only when the rolling window shows sustained low FPS
+// (5 of the last 6 samples under 38 fps) and the last change was 10+ seconds ago. Never steps back up (no flapping).
+function autoSample(fps){
+  if(!V||!V.autoQ) return; const A=V.auto||(V.auto={win:[],clock:0,last:-99}); A.clock++;
+  A.win.push(fps); if(A.win.length>6) A.win.shift();
+  if(A.clock<=3) return;                          // shader compile / warm-up
+  if(A.win.length<6 || A.clock-A.last<10) return;
+  if(A.win.filter(f=>f<38).length<5) return;
+  const i=QORDER.indexOf(S.q); if(i<=0) return;
+  A.last=A.clock; A.win.length=0; S.autoCap=QORDER[i-1]; setQuality(QORDER[i-1]);
+  if(TR.UI && TR.UI.toast) TR.UI.toast('Quality lowered for smoother play');
+}
+function setQualitySetting(v){ TR.Settings.quality=v; TR.saveSettings&&TR.saveSettings(); if(v==='auto'){ if(S) S.autoCap=null; } if(!V) return; V.autoQ=(v==='auto'); V.auto=null; setQuality(startQuality().key, true); }
 function stop(){
   if(!V) return; window.removeEventListener('resize', V.onResize);
   if(S.renderer.domElement.parentNode) S.renderer.domElement.parentNode.removeChild(S.renderer.domElement);
@@ -401,10 +430,7 @@ function render(fr, dt){
   // fps + auto quality
   V.fpsAcc+=dt; V.fpsN++;
   if(V.fpsAcc>=1){ V.fps=Math.round(V.fpsN/V.fpsAcc); V.fpsAcc=0; V.fpsN=0; if(V.hudEls.fps) V.hudEls.fps.textContent=V.fps+' fps';
-    if(V.autoQ && !document.hidden){ if(V.fps<42) V.lowT++; else V.lowT=0; if(V.fps>=58) V.hiT++; else V.hiT=0;
-      const i=QORDER.indexOf(S.q);
-      if(V.lowT>=3 && i>0){ setQuality(QORDER[i-1]); }
-      else if(V.hiT>=12 && i<2 && !isPhone() && !V.raisedOnce){ V.raisedOnce=true; setQuality(QORDER[i+1], true); } } }
+    if(V.autoQ && !document.hidden) autoSample(V.fps); }
   // replay handling (record live frames; on a goal play the build-up back)
   let f=fr;
   if(!V.replay){
@@ -565,7 +591,7 @@ function buildHUD(layer){
   h.querySelector('[data-skip]').onclick=e=>{ e.stopPropagation(); endReplay(); };
   E.cam.onclick=e=>{ e.stopPropagation(); cycleCamera(); E.cam.blur(); };
   E.q.onclick=e=>{ e.stopPropagation(); const order=['auto','low','mid','high','ultra']; const cur=V.autoQ?'auto':S.q; const nx=order[(order.indexOf(cur)+1)%order.length];
-    TR.Settings.quality=nx; TR.saveSettings&&TR.saveSettings(); V.autoQ = nx==='auto'; setQuality(nx==='auto'? S.q : nx, true); E.q.textContent='GFX '+(V.autoQ?'AUTO ':'')+QUALITY[S.q].label; E.q.blur(); };
+    setQualitySetting(nx); E.q.textContent='GFX '+(V.autoQ?'AUTO ':'')+QUALITY[S.q].label; E.q.blur(); };
   E.rctx=E.radar.getContext('2d');
 }
 function hud(f, replaying){
@@ -598,7 +624,7 @@ function hud(f, replaying){
   g.fillStyle='#fff'; g.beginPath(); g.arc(f.b[0]/105*rw, f.b[1]/68*rh, 2.3, 0, 6.283); g.fill();
 }
 
-TR.R3={ available, start, stop, render, snap, infoFrom, addPlayers, setCamera, cycleCamera, setQuality, CAMS, QUALITY,
+TR.R3={ available, start, stop, render, snap, infoFrom, addPlayers, setCamera, cycleCamera, setQuality, setQualitySetting, autoSample, state:()=>S&&({q:S.q, auto:!!(V&&V.autoQ), aa:S.renderer.userAA, pr:S.renderer.getPixelRatio(), shadows:S.renderer.shadowMap.enabled, crowd:S.crowd.count, crowdN:S.crowdN, far:S.camera.far, geo:S.sphGeo, touch:isTouchDev(), cap:S.autoCap}), CAMS, QUALITY,
   get busy(){ return !!(V && V.replay && V.replay.on); }, get fps(){ return V? V.fps : 0; }, get quality(){ return S? S.q : null; },
   get active(){ return !!V; }, get _S(){ return S; }, skipReplay: endReplay, get camMode(){ return V? V.cam.mode : null; } };
 })();

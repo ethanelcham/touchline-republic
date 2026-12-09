@@ -4,6 +4,7 @@
 const {R,clamp,fmtMoney}=TR; const D=TR.Data, Wd=TR.World;
 const KEY='tr_career_v1';
 let G=null;
+const STATE_VERSION=3; // 2 = v1/v2 single+perspective model, 3 = multi-manager (ready/away/isHost/hvh/commands)
 const CUP_WEEKS={1:9,2:13,3:18,4:23,5:28,6:36}; // round -> week (1 prelim,2 R32,3 R16,4 QF,5 SF,6 Final)
 const CUP_NAMES={1:'Preliminary round',2:'Round of 32',3:'Round of 16',4:'Quarter-final',5:'Semi-final',6:'Final'};
 const LEAGUE_START=6, SEASON_WEEKS=37;
@@ -45,13 +46,14 @@ function feed(txt, hid){ if(!G.feed) G.feed=[]; G.feed.unshift({week:G.week, sea
 function mgrName(hid){ const h=G.humans[hid]||(G.retired&&G.retired[hid]); return h? (h.name||'A manager') : 'A manager'; }
 
 // ---------- new career ----------
+function humanBase(hid, name, isHost){ return {hid, name:name||'The Gaffer', ready:false, away:false, awayWeeks:0, joinedWeek:G?G.week:1, isHost:!!isHost}; }
 function newCareer(o){
   const W=Wd.generate(o.seed||20261126); const hid=o.hid||'local';
-  G={ v:2, year:2026, week:1, stage:'mid', userClubId:o.clubId, manager:{name:o.name||'The Gaffer', joined:2026, rep:o.mrep||40, games:0, w:0,d:0,l:0, trophies:[], clubs:[o.clubId]},
+  G={ v:STATE_VERSION, version:STATE_VERSION, year:2026, week:1, stage:'mid', userClubId:o.clubId, manager:{name:o.name||'The Gaffer', joined:2026, rep:o.mrep||40, games:0, w:0,d:0,l:0, trophies:[], clubs:[o.clubId]},
     clubs:W.clubs, players:W.players, free:W.free, fixtures:[], cup:{round:0, alive:[], ties:[]}, inbox:[], news:[], history:[], transfers:[],
     training:{focus:'balanced', intensity:2, indiv:{}}, scouting:{known:{}, assign:[], budget:0, reports:[]}, shortlist:[], fin:null, board:null, difficulty:o.difficulty==null?1:o.difficulty, halfLen:o.halfLen||240, sacked:false, jobOffers:null, uid:0, settings:{},
     humans:{}, persp:hid, retired:{}, offers:[], feed:[], mp:!!o.mp, pendingDay:null };
-  G.humans[hid]={hid, name:o.name||'The Gaffer', holiday:false};
+  G.humans[hid]=humanBase(hid, o.name||'The Gaffer', true);
   for(const c of G.clubs){ c.lineup=null; c.duties=new Array(11).fill('S'); c.points=0; }
   for(const p of Object.values(G.players)) initStats(p);
   const u=me(); u.lineup=Wd.pickLineup(u,G.players);
@@ -134,11 +136,19 @@ function aiTactics(c, oppC){ // light adaptation
 
 // ---------- advancing ----------
 function nextUserFixture(){ return G.fixtures.filter(f=>!f.res && (f.h===G.userClubId||f.a===G.userClubId)).sort((a,b)=>a.week-b.week||a.day-b.day)[0]; }
+function markHvh(){ for(const f of G.fixtures) if(f.week===G.week){ const v=!!(humanOf(f.h)&&humanOf(f.a)); if(v) f.hvh=true; else delete f.hvh; } }
+function resetReady(){ for(const hid of humanIds()) G.humans[hid].ready=false; }
+// ---------- ready / continue gating ----------
+function waitingFor(){ return activeHumans().filter(h=>!G.humans[h].away && !G.humans[h].ready); }
+function canAdvance(){ return waitingFor().length===0; }
+// the multi-manager continue: blocked until everybody (not away) is ready, unless forced by the host
+function tryAdvance(o){ o=o||{}; if(!o.force && !canAdvance()) return {waiting:true, waitingFor:waitingFor()}; return advance(); }
+function setReady(hid, on){ const h=G.humans[hid]; if(!h) return false; h.ready=on!==false; return true; }
 function fixturesThisWeek(){ return G.fixtures.filter(f=>f.week===G.week); }
 function dayFixtures(day){ return fixturesThisWeek().filter(f=>f.day===day); }
 function stageDay(){ return G.stage==='mid'? 2 : G.stage==='wkd'? 5 : null; }
 function isHumanFx(f){ return !!(humanOf(f.h)||humanOf(f.a)); }
-function needsHumanPlay(f){ return [f.h,f.a].some(cid=>{ const h=humanOf(cid); return h && !G.humans[h].holiday; }); }
+function needsHumanPlay(f){ return [f.h,f.a].some(cid=>{ const h=humanOf(cid); return h && !G.humans[h].away; }); }
 function pendingHuman(day){ return dayFixtures(day).filter(f=>!f.res && isHumanFx(f)); }
 function simHolidayFixtures(day){ for(const f of dayFixtures(day)) if(!f.res && isHumanFx(f) && !needsHumanPlay(f)) playSim(f); }
 function persFx(list){ return list.find(f=>humanOf(f.h)===G.persp||humanOf(f.a)===G.persp)||null; }
@@ -156,6 +166,7 @@ function advance(){
   for(let guard=0; guard<4; guard++){
     const day=stageDay();
     if(day){
+      markHvh();
       simHolidayFixtures(day);
       const pend=pendingHuman(day);
       if(pend.length){ G.pendingDay={week:G.week, day}; return {matchday:persFx(pend), matchdays:pend}; }
@@ -166,7 +177,7 @@ function advance(){
       // cup final played at weekend of week 36 handled as day 5 cup fixture
       const cupW = fixturesThisWeek().filter(f=>f.comp==='C' && f.day===5);
       if(cupW.length && cupW.every(f=>f.res)) afterCupRound(cupW[0].round);
-      weekly();
+      weekly(); resetReady();
       if(G.week>=SEASON_WEEKS){ seasonEnd(); save(); return {seasonEnd:true}; }
       G.week++; G.stage='mid'; save(); return {week:true};
     }
@@ -267,6 +278,7 @@ function weekly(){
   if(G.week===30) youthIntake();
   for(const hid of hs) withHuman(hid, weeklyHuman);
   expireOffers();
+  for(const hid of humanIds()){ const h=G.humans[hid]; if(h.away){ h.awayWeeks--; if(h.awayWeeks<=0){ h.away=false; h.awayWeeks=0; sayTo(hid,'Welcome back',`<p>Your holiday is over: you are back in charge of ${clubName(hv(hid,'userClubId'))}.</p>`,{from:'Assistant manager'}); feed(`${h.name} is back from holiday.`,hid); } } }
 }
 function weeklyClub(c, isU){
     const fac=c.facilities;
@@ -305,7 +317,7 @@ function weeklyHuman(){
   if(G.week>LEAGUE_START+3 && G.week%4===0){ const pos=position(u.id); const t=G.board.target; G.board.conf=clamp(G.board.conf + clamp((t-pos)*0.8,-6,5),0,100);
     if(G.board.conf<25 && !G.board.warned){ G.board.warned=true; say('A word from the board', `<p>The board is concerned about results. We sit ${ordinal(pos)} and the target is ${ordinal(t)} or better. Things must improve quickly.</p>`,{from:'Chairman'}); }
     if(G.board.conf>=35) G.board.warned=false; }
-  if(G.board.conf<8 && G.week>12 && position(u.id) > G.board.target+3){ sack(); }
+  if(G.board.conf<8 && G.week>12 && !G.humans[G.persp].away && position(u.id) > G.board.target+3){ sack(); }
   // finance history
   G.fin.hist.push({w:G.week, y:G.year, bal:u.balance});
   if(G.fin.hist.length>80) G.fin.hist.shift();
@@ -437,9 +449,12 @@ function createOffer(kind, p, fee, wagePct, sellerHid){
   G.offers.unshift(o); if(G.offers.length>150) G.offers=G.offers.filter((x,i)=>i<100||x.status==='pending'||x.status==='countered');
   const bName=club(buyerClub).name, sName=club(sellerClub).name, who=mgrName(buyerHid);
   sayTo(sellerHid, kind==='loan'? `Loan request for ${p.last}` : `Bid for ${p.last}: ${fmtMoney(fee)}`,
-    `<p><b>${bName}</b> (${TR.World.DIV_NAMES[club(buyerClub).div]}, managed by ${who}) ${kind==='loan'? `want to take ${p.first} ${p.last} on loan until the end of the season, paying <b>${wagePct}%</b> of his wages` : `have offered <b>${fmtMoney(fee)}</b> for ${p.first} ${p.last}`} (${p.pos}, ${p.age}, ovr ${D.overall(p)}, value ${fmtMoney(D.valueOf(p))}).</p><p>The offer expires in 2 weeks.</p>`,
+    `<p><b>${bName}</b> (${TR.World.DIV_NAMES[club(buyerClub).div]}, managed by ${who}) ${kind==='loan'? `want to take ${p.first} ${p.last} on loan until the end of the season, paying <b>${wagePct}%</b> of his wages` : `have offered <b>${fmtMoney(fee)}</b> for ${p.first} ${p.last}`} (${p.pos}, ${p.age}, ovr ${D.overall(p)}, value ${fmtMoney(D.valueOf(p))}).</p><p>The offer lapses at the end of this week if it is not answered.</p>`,
     {from:bName, offer:o.id, pid:p.id});
   say(kind==='loan'? `Loan request sent: ${p.last}` : `Bid sent: ${p.last}`, `<p>Your ${kind==='loan'?'loan request':'bid'} for ${offerLabel(o)} has been sent to ${mgrName(sellerHid)}, manager of ${sName}. You will hear back in your inbox.</p>`, {from:'Chief executive', offer:o.id, pid:p.id});
+  if(G.humans[sellerHid].away){ // the seller's assistant answers while he is on holiday: only a clear overpay is accepted
+    const good=kind==='transfer' && fee>=D.valueOf(p)*1.3 && squad(club(sellerClub)).length>18;
+    const r=respondOffer(o.id, sellerHid, good?'accept':'reject'); r.offerId=o.id; r.assistant=true; r.msg=`${mgrName(sellerHid)} is on holiday; his assistant ${good?'accepted':'turned down'} the offer. ${r.msg||''}`; return r; }
   return {ok:true, pending:true, offerId:o.id, msg:`Offer sent to ${mgrName(sellerHid)} (${sName}). Waiting for a reply.`};
 }
 function notifyBoth(o, subj, body){ for(const hid of [o.fromHid,o.toHid]) sayTo(hid, subj, body, {from:'Chief executive', offer:o.id, pid:o.pid}); }
@@ -481,8 +496,9 @@ function executeOffer(o, fee){
   return {ok:true, msg:`${nm} ${what}.`};
 }
 function expireOffers(){ if(!G.offers) return; const now=offerWeekIdx(G.year,G.week);
-  for(const o of G.offers){ if(o.status!=='pending'&&o.status!=='countered') continue; const age = o.season===G.year? G.week-o.week : now-o.wk;
-    if(age>=2){ o.status='expired'; const p=P(o.pid); notifyBoth(o, `Offer expired${p?': '+p.last:''}`, `<p>The offer (${offerLabel(o)}) between ${clubName(o.fromClub)} and ${clubName(o.toClub)} has expired without a deal.</p>`); } } }
+  for(const o of G.offers){ if(o.status!=='pending'&&o.status!=='countered') continue; // every open offer lapses at the weekly advance
+    {  o.status='expired'; const p=P(o.pid); notifyBoth(o, `Offer expired${p?': '+p.last:''}`, `<p>The offer (${offerLabel(o)}) between ${clubName(o.fromClub)} and ${clubName(o.toClub)} has expired without a deal.</p>`); } } }
+function pendingOffersFor(hid){ hid=hid||G.persp; return (G.offers||[]).filter(o=>(o.status==='pending'&&o.toHid===hid)||(o.status==='countered'&&o.fromHid===hid)); }
 function offersFor(hid){ hid=hid||G.persp; return (G.offers||[]).filter(o=>o.fromHid===hid||o.toHid===hid); }
 function searchPlayers(f){
   const out=[]; for(const id in G.players){ const p=G.players[id]; if(f.notClub && p.clubId===f.notClub) continue; if(f.club!=null && p.clubId!==f.club) continue;
@@ -600,8 +616,8 @@ function upgrade(kind){ const u=me(); const lvl=u[kind]; if(lvl>=5) return {ok:f
   u.balance-=cost; G.fin.exp.facil+=cost; G.fin.transferBudget=Math.max(0,G.fin.transferBudget-cost*0.5); u[kind]++; return {ok:true,msg:`${kind==='facilities'?'Training facilities':'Youth academy'} upgraded to level ${u[kind]} (cost ${fmtMoney(cost)}).`}; }
 
 // ---------- humans: join / leave / holiday ----------
-function newHumanRecord(hid, name, clubId){ return {hid, name:name||'The Gaffer', holiday:false, clubId, manager:{name:name||'The Gaffer', joined:G.year, rep:40, games:0, w:0,d:0,l:0, trophies:[], clubs:[clubId]},
-  fin:null, board:null, scouting:{known:{}, assign:[], budget:0, reports:[]}, inbox:[], shortlist:[], training:{focus:'balanced', intensity:2, indiv:{}}, sacked:false, jobOffers:null}; }
+function newHumanRecord(hid, name, clubId){ return Object.assign(humanBase(hid, name, false), {clubId, manager:{name:name||'The Gaffer', joined:G.year, rep:40, games:0, w:0,d:0,l:0, trophies:[], clubs:[clubId]},
+  fin:null, board:null, scouting:{known:{}, assign:[], budget:0, reports:[]}, inbox:[], shortlist:[], training:{focus:'balanced', intensity:2, indiv:{}}, sacked:false, jobOffers:null}); }
 // join (or take over) a club mid-save. Returns {ok, msg, restored}
 function addHuman(hid, name, clubId){
   const c=club(clubId); if(!c) return {ok:false, msg:'Unknown club.'};
@@ -627,7 +643,7 @@ function removeHuman(hid){
   if(c && !rec.sacked){ c.lineup=null; feed(`${rec.name} leaves ${c.name}; the club is back under caretaker (AI) control.`, hid); }
   save(); return {ok:true, msg:`${rec.name} has left the game.`};
 }
-function setHoliday(hid, on){ if(!G.humans[hid]) return false; G.humans[hid].holiday=!!on; save(); return true; }
+function setHoliday(hid, on, weeks){ const h=G.humans[hid]; if(!h) return false; h.away=!!on; h.awayWeeks=on? Math.max(1,Math.round(+weeks||4)) : 0; if(on){ h.ready=false; sayTo(hid,'Holiday',`<p>You are away for ${h.awayWeeks} week${h.awayWeeks>1?'s':''}. Your assistant manager will look after ${clubName(h.clubId||hv(hid,'userClubId'))} and you return automatically.</p>`,{from:'Assistant manager'}); feed(`${h.name} goes on holiday for ${h.awayWeeks} week${h.awayWeeks>1?'s':''}.`,hid); } else feed(`${h.name} is back from holiday.`,hid); save(); return true; }
 
 // ---------- save ----------
 // JSON of the whole state; the legacy top-level per-human fields are omitted (they live in G.humans[G.persp])
@@ -635,13 +651,59 @@ function serialize(){ syncPersp(); G.uid=Math.max(G.uid||0, TR.getUid()); return
 function save(){ if(!G) return; G.uid=TR.getUid(); syncPersp();
   const hook=TR.Career&&TR.Career.saveHook; if(typeof hook==='function'){ try{ const r=hook(G); return r===undefined? true : r; }catch(e){ console.error('saveHook failed', e); return false; } }
   try{ localStorage.setItem(KEY, serialize()); return true; }catch(e){ console.error('save failed', e); if(TR.UI&&TR.UI.toast) TR.UI.toast('Could not save to browser storage: export your save!'); return false; } }
+// plain-object (JSON-safe) copy of the whole multi-manager state, and its inverse
+function serializeCareer(){ return JSON.parse(serialize()); }
+function loadCareer(obj, hid){ return load(typeof obj==='string'? obj : JSON.parse(JSON.stringify(obj)), hid); }
+// ---------- commands: the host applies these (from itself or remote clients) ----------
+// Every mutation a human can make is a plain JSON command {t:..., ...}. applyCommand(humanId, cmd) -> {ok, msg, ...}
+function applyCommand(hid, cmd){
+  if(!G||!G.humans[hid]) return {ok:false, msg:'Unknown manager.'};
+  if(!cmd||typeof cmd!=='object'||typeof cmd.t!=='string') return {ok:false, msg:'Bad command.'};
+  const H=G.humans[hid];
+  const num=v=>+v, isId=v=>Number.isFinite(+v);
+  return withHuman(hid, ()=>{
+    const u=me(); let r;
+    switch(cmd.t){
+      case 'ready': H.ready=true; return {ok:true, canAdvance:canAdvance()};
+      case 'unready': H.ready=false; return {ok:true};
+      case 'holiday': if(!(cmd.weeks>=1)) return {ok:false,msg:'Give a number of weeks.'}; setHoliday(hid,true,Math.min(30,cmd.weeks)); return {ok:true, weeks:H.awayWeeks};
+      case 'back': setHoliday(hid,false); return {ok:true};
+      case 'forceAdvance': if(!H.isHost) return {ok:false,msg:'Only the host can force the game on.'}; r=advance(); r.ok=true; return r;
+      case 'advance': r=tryAdvance(); r.ok=!r.waiting; return r;
+      case 'setLineup': { if(!Array.isArray(cmd.xi)||cmd.xi.length!==11) return {ok:false,msg:'The XI needs 11 slots.'};
+        const xi=cmd.xi.map(id=>id==null?null:+id), bench=(cmd.bench||[]).map(Number);
+        const mine=id=>G.players[id]&&G.players[id].clubId===u.id; if(xi.some(id=>id!=null&&!mine(id))||bench.some(id=>!mine(id))) return {ok:false,msg:'Those players are not at your club.'};
+        if(new Set([...xi.filter(x=>x!=null),...bench]).size!==xi.filter(x=>x!=null).length+bench.length) return {ok:false,msg:'A player is listed twice.'};
+        u.lineup={xi, bench:bench.slice(0,9)}; if(Array.isArray(cmd.duties)&&cmd.duties.length===11) u.duties=cmd.duties.map(d=>['D','S','A'].includes(d)?d:'S'); return {ok:true}; }
+      case 'autoLineup': u.lineup=Wd.pickLineup(u,G.players); return {ok:true};
+      case 'setTactics': { if(!cmd.tac||typeof cmd.tac!=='object') return {ok:false,msg:'No tactics.'}; for(const k in cmd.tac){ if(!(k in u.tac)) continue; if(k==='formation'){ if(!D.FORMATIONS[cmd.tac[k]]) return {ok:false,msg:'Unknown formation.'}; u.tac.formation=cmd.tac[k]; } else u.tac[k]=clamp(Math.round(+cmd.tac[k])||1,1,5); } return {ok:true}; }
+      case 'setTraining': { const t=G.training; if(cmd.focus!=null){ if(!(cmd.focus in FOCUS)) return {ok:false,msg:'Unknown focus.'}; t.focus=cmd.focus; } if(cmd.intensity!=null) t.intensity=clamp(Math.round(+cmd.intensity)||2,1,3); if(cmd.indiv&&typeof cmd.indiv==='object') t.indiv=cmd.indiv; return {ok:true}; }
+      // transfers: offer {kind:'transfer'|'loan', pid, fee | pct}. Against a human seller it becomes a pending offer; against the AI it is the normal bid.
+      case 'offer': { if(!P(cmd.pid)) return {ok:false,msg:'Unknown player.'}; return cmd.kind==='loan'? loanRequest(+cmd.pid, num(cmd.pct)) : makeBid(+cmd.pid, num(cmd.fee)); }
+      case 'terms': { if(!P(cmd.pid)) return {ok:false,msg:'Unknown player.'}; const p=P(cmd.pid); const from=club(p.clubId); if(from&&humanOf(from.id)) return {ok:false,msg:'Use an offer for a manager-owned club.'}; if(from){ if(!windowOpen()) return {ok:false,msg:'The transfer window is closed.'}; if(num(cmd.fee)>G.fin.transferBudget) return {ok:false,msg:'Over your transfer budget.'}; if(num(cmd.fee)<askingPrice(p)) return {ok:false,msg:'The bid has not been accepted.'}; }
+        if(!from) return signFree(p.id,num(cmd.wage),num(cmd.yrs)); r=personalTerms(p.id,num(cmd.wage),num(cmd.yrs)); if(!r.ok) return r; completeTransfer(p.id,u.id,num(cmd.fee),num(cmd.wage),num(cmd.yrs),0); return {ok:true,msg:'Signed.'}; }
+      case 'respond': return respondOffer(+cmd.offerId, hid, cmd.action, num(cmd.fee));
+      case 'answerBid': return answerBid(+cmd.msgId, cmd.action, num(cmd.fee));
+      case 'renew': return renewContract(+cmd.pid, num(cmd.wage), num(cmd.yrs));
+      case 'release': if(!P(cmd.pid)||P(cmd.pid).clubId!==u.id) return {ok:false,msg:'Not your player.'}; return releasePlayer(+cmd.pid);
+      case 'upgrade': if(cmd.kind!=='facilities'&&cmd.kind!=='academy') return {ok:false,msg:'Unknown upgrade.'}; return upgrade(cmd.kind);
+      case 'moveBudget': return {ok:!!moveBudget(!!cmd.toWages, num(cmd.amount))};
+      case 'scout': return cmd.pid!=null? scout(+cmd.pid) : scoutPos(String(cmd.pos), num(cmd.maxAge)||0);
+      case 'shortlist': { const i=G.shortlist.indexOf(+cmd.pid); if(i>=0) G.shortlist.splice(i,1); else if(P(cmd.pid)) G.shortlist.push(+cmd.pid); return {ok:true}; }
+      case 'takeJob': return takeJob(+cmd.clubId);
+      case 'simMatch': { const f=fxById(cmd.fixture); if(!f||f.res) return {ok:false,msg:'Nothing to sim.'}; if(f.h!==u.id&&f.a!==u.id) return {ok:false,msg:'Not your fixture.'}; return simHumanMatch(f); }
+      default: return {ok:false, msg:'Unknown command '+cmd.t};
+    }
+  });
+}
 // make any v1/v2 object a valid v2 state (v1: no G.humans -> one human 'local')
 function normalize(g){
-  if(!g.humans || !Object.keys(g.humans).length){ const hid='local'; g.humans={[hid]:{hid, name:(g.manager&&g.manager.name)||'The Gaffer', holiday:false}}; for(const k in LEG) g.humans[hid][LEG[k]]=g[k]===undefined?null:g[k]; g.persp=hid; }
+  if(!g.humans || !Object.keys(g.humans).length){ const hid='local'; g.humans={[hid]:{hid, name:(g.manager&&g.manager.name)||'The Gaffer'}}; for(const k in LEG) g.humans[hid][LEG[k]]=g[k]===undefined?null:g[k]; g.persp=hid; }
   if(!g.persp || !g.humans[g.persp]) g.persp=Object.keys(g.humans)[0];
   const h=g.humans[g.persp]; for(const k in LEG){ if(h[LEG[k]]===undefined) h[LEG[k]]=g[k]===undefined?null:g[k]; g[k]=h[LEG[k]]; }
-  for(const id in g.humans){ const r=g.humans[id]; r.hid=id; if(r.holiday==null) r.holiday=false; }
-  g.offers=g.offers||[]; g.feed=g.feed||[]; g.retired=g.retired||{}; if(g.mp==null) g.mp=false; if(g.pendingDay===undefined) g.pendingDay=null; g.v=2;
+  let hostSeen=false; for(const id in g.humans){ const r=g.humans[id]; r.hid=id; if(r.away==null) r.away=!!r.holiday; delete r.holiday; if(r.awayWeeks==null) r.awayWeeks=r.away?4:0; if(r.ready==null) r.ready=false; if(r.joinedWeek==null) r.joinedWeek=g.week||1; if(r.isHost) hostSeen=true; else r.isHost=false; }
+  if(!hostSeen) g.humans[Object.keys(g.humans)[0]].isHost=true;
+  g.offers=g.offers||[]; g.feed=g.feed||[]; g.retired=g.retired||{}; if(g.mp==null) g.mp=false; if(g.pendingDay===undefined) g.pendingDay=null; g.v=STATE_VERSION; g.version=STATE_VERSION;
   return g; }
 // load(): from localStorage; load(jsonString|object[, hid]): replace the whole state (optionally switch perspective)
 function load(src, hid){ let g;
@@ -658,6 +720,6 @@ TR.Career={ get G(){return G;}, serialize, newCareer, load, save, hasSave, expor
   nextUserFixture, validateUserLineup, autoFixLineup, lineupFor, aiTactics, makeBid, personalTerms, completeTransfer, loanRequest, signFree, renewContract, releasePlayer, answerBid, searchPlayers, knowledge, scout, scoutPos,
   askingPrice, wageDemand, interested, moveBudget, upgrade, takeJob, ordinal, clubName, CUP_NAMES, CUP_WEEKS, LEAGUE_START, SEASON_WEEKS, FOCUS, scoutReport, seasonEnd, weekly, playSim, inXI,
   // multi-manager
-  setPerspective, withHuman, humanOf, humanClubIds, humanIds, activeHumans, freeClubs, human, addHuman, removeHuman, setHoliday, feed, serialize,
+  setPerspective, withHuman, canAdvance, waitingFor, tryAdvance, setReady, applyCommand, serializeCareer, loadCareer, pendingOffersFor, markHvh, STATE_VERSION, P, fixturesThisWeek, humanOf, humanClubIds, humanIds, activeHumans, freeClubs, human, addHuman, removeHuman, setHoliday, feed, serialize,
   finishHumanMatch, simHumanMatch, dayComplete, respondOffer, offersFor, saveHook:null };
 })();

@@ -44,15 +44,16 @@ function start(o){
   const M = TR.Match.create({home:hs, away:as, userSide: (o.mode==='watch'||o.mode==='highlights')? null : o.userSide, difficulty: o.difficulty, halfLen:o.halfLen||settings.halfLen||240, needWinner:o.needWinner, sound: settings.sound!==false,
     onHalf: ()=> halftime(), onEnd: r=> fulltime(r) });
   M.autoSwitch = settings.autoSwitch!==false;
+  const mgr = o.mode==='watch' ? (o.userSide!=null? o.userSide : 0) : null; if(mgr!=null) M.managed=mgr;   // watch mode = manager view: you run this side's subs, shouts and tactics
   TR.Render.Rn.zoomLv = settings.zoom==null?1:settings.zoom;
   const ctx=use3d? null : cv.getContext('2d');
-  RUN = { use3d, M, o, cv, ctx, ov, layer, paused:false, acc:0, last:performance.now(), raf:0, fps:60, fpsAcc:0, fpsN:0, speed: o.mode==='watch'?2:1, done:false, hint: o.mode==='play'?14:0 };
+  RUN = { use3d, M, o, cv, ctx, ov, layer, paused:false, acc:0, last:performance.now(), raf:0, fps:60, fpsAcc:0, fpsN:0, mgr, speed: o.mode==='watch'?2:1, done:false, hint: o.mode==='play'?14:0 };
   TR.Input.active=true;
   function resize(){ const dpr=Math.min(window.devicePixelRatio||1, 1.5); cv.width=Math.floor(layer.clientWidth*dpr); cv.height=Math.floor(layer.clientHeight*dpr); cv.style.width=layer.clientWidth+'px'; cv.style.height=layer.clientHeight+'px'; RUN.dpr=dpr; }
   if(use3d){ const ok=TR.R3.start(layer, TR.R3.infoFrom(M,{night:o.night}), {mySide:M.user}); if(!ok){ RUN.use3d=false; layer.insertBefore(cv,layer.firstChild); } else { layer.insertBefore(ov,null); layer.appendChild(bar); } }
   resize(); RUN.onResize=resize; window.addEventListener('resize', resize);
-  bar.innerHTML = o.mode==='highlights' ? `<span class="fps" style="color:#ffcf3d">HIGHLIGHTS: quiet spells fast-forwarded</span><button data-a="pause">Pause (Esc)</button><button data-a="simrest">Skip to full time</button>` : o.mode==='watch' ? `<button data-a="pause">Pause (Esc)</button><button data-s="1">1x</button><button data-s="2">2x</button><button data-s="4">4x</button><button data-s="8">8x</button><button data-a="simrest">Sim to end</button>` : `<button data-a="pause">Pause (Esc)</button><button data-a="help">Controls</button><span class="fps"></span>`;
-  bar.onclick=e=>{ const b=e.target.closest('button'); if(!b) return; if(b.dataset.s){ RUN.speed=+b.dataset.s; } else if(b.dataset.a==='pause') pause(); else if(b.dataset.a==='help') pause('controls'); else if(b.dataset.a==='simrest') simRest(); b.blur(); };
+  bar.innerHTML = o.mode==='highlights' ? `<span class="fps" style="color:#ffcf3d">HIGHLIGHTS: quiet spells fast-forwarded</span><button data-a="pause">Pause (Esc)</button><button data-a="simrest">Skip to full time</button>` : o.mode==='watch' ? `<button data-a="pause">Pause<span class="esc"> (Esc)</span></button><button data-a="manage" class="mgr">Manage</button><button data-s="1">1x</button><button data-s="2">2x</button><button data-s="4">4x</button><button data-s="8">8x</button><button data-a="simrest">Sim<span class="esc"> to end</span></button>` : `<button data-a="pause">Pause (Esc)</button><button data-a="help">Controls</button><span class="fps"></span>`;
+  bar.onclick=e=>{ const b=e.target.closest('button'); if(!b) return; if(b.dataset.s){ RUN.speed=+b.dataset.s; } else if(b.dataset.a==='pause') pause(); else if(b.dataset.a==='help') pause('controls'); else if(b.dataset.a==='manage') pause('shouts'); else if(b.dataset.a==='simrest') simRest(); b.blur(); };
   RUN.raf=requestAnimationFrame(loop);
   if(o.mode==='play' && !TR.Settings.seenControls){ TR.Settings.seenControls=true; TR.saveSettings&&TR.saveSettings(); pause('controls'); }
   return RUN;
@@ -80,6 +81,7 @@ function loop(now){
 }
 function pause(tab){ if(!RUN) return; RUN.paused=true; TR.Audio.stopCrowd(); showMenu(tab||'main'); }
 function resume(){ if(!RUN) return; RUN.paused=false; RUN.ov.style.display='none'; RUN.last=performance.now(); }
+function mgrTeam(M){ return M.user!=null? M.teams[M.user] : (RUN&&RUN.mgr!=null? M.teams[RUN.mgr] : null); }
 function teamOf(M){ return M.user==null? M.home : M.teams[M.user]; }
 function statsTable(M){
   const h=M.home.stats, a=M.away.stats; if(M.possT[0]+M.possT[1]<1){ M.possT=[1,1]; } const tot=M.possT[0]+M.possT[1];
@@ -94,25 +96,28 @@ function scorersHtml(M){
 function header(M){ return `<div class="m-score"><span class="sw" style="background:${M.home.kit.shirt}"></span>${esc(M.home.name)} <b>${M.home.score} - ${M.away.score}</b> ${esc(M.away.name)}<span class="sw" style="background:${M.away.kit.shirt}"></span><div class="sub">${TR.Match.minuteStr(M)}</div></div>`; }
 function showMenu(tab){
   const R_=RUN, M=R_.M, ov=R_.ov; ov.style.display='flex';
-  const userT = M.user==null? null : M.teams[M.user];
-  const tabs = [['main','Match'],['subs','Substitutions'],['tactics','Tactics'],['controls','Controls'],['settings','Settings']].filter(t=> userT || (t[0]!=='subs'&&t[0]!=='tactics'));
+  const userT = mgrTeam(M);
+  const tabs = [['main','Match'],['subs','Substitutions'],['tactics','Tactics'],['shouts','Shouts'],['controls','Controls'],['settings','Settings']].filter(t=> userT || (t[0]!=='subs'&&t[0]!=='tactics'&&t[0]!=='shouts'));
   let body='';
   if(tab==='main') body = header(M)+scorersHtml(M)+statsTable(M);
   if(tab==='subs') body = subsHtml(M,userT);
   if(tab==='tactics') body = tacticsHtml(userT);
+  if(tab==='shouts') body = shoutsHtml(M,userT);
   if(tab==='controls') body = CONTROLS_HTML;
   if(tab==='settings') body = `<div class="form-row"><label>Camera</label><select data-set="zoom"><option value=0>Close</option><option value=1>Normal</option><option value=2>Wide</option></select></div>
    <div class="form-row"><label>Sound</label><select data-set="sound"><option value=1>On</option><option value=0>Off</option></select></div>
-   <div class="form-row"><label>Auto-switch player</label><select data-set="autoSwitch"><option value=1>On</option><option value=0>Off (manual only)</option></select></div>`;
+   <div class="form-row"><label>Auto-switch player</label><select data-set="autoSwitch"><option value=1>On</option><option value=0>Off (manual only)</option></select></div>
+   ${RUN.use3d?`<div class="form-row"><label>3D graphics quality</label><select data-set="quality"><option value="auto">Auto</option><option value="low">Low</option><option value="mid">Medium</option><option value="high">High</option><option value="ultra">Ultra</option></select></div>`:''}`;
   const isHalf = M.state==='halftime';
   ov.innerHTML = `<div class="m-panel"><div class="m-tabs">${tabs.map(t=>`<button class="${t[0]===tab?'on':''}" data-tab="${t[0]}">${t[1]}</button>`).join('')}</div>
     <div class="m-body">${body}</div>
     <div class="m-actions">${isHalf? `<button class="primary" data-a="second">Start second half</button>` : `<button class="primary" data-a="resume">Resume (Esc)</button>`}
       <button data-a="simrest">Quick-sim the rest</button>${R_.o.allowQuit!==false?`<button class="danger" data-a="quit">Abandon match</button>`:''}</div></div>`;
-  if(tab==='settings'){ const S=TR.Settings; ov.querySelector('[data-set=zoom]').value=TR.Render.Rn.zoomLv; ov.querySelector('[data-set=sound]').value=M.sound?1:0; ov.querySelector('[data-set=autoSwitch]').value=M.autoSwitch?1:0;
-    ov.querySelectorAll('[data-set]').forEach(s=>s.onchange=()=>{ const v=+s.value; if(s.dataset.set==='zoom'){ TR.Render.Rn.zoomLv=v; S.zoom=v; } if(s.dataset.set==='sound'){ M.sound=!!v; S.sound=!!v; TR.Audio.setOn(!!v);} if(s.dataset.set==='autoSwitch'){ M.autoSwitch=!!v; S.autoSwitch=!!v; } TR.saveSettings&&TR.saveSettings(); }); }
+  if(tab==='settings'){ const S=TR.Settings; ov.querySelector('[data-set=zoom]').value=TR.Render.Rn.zoomLv; ov.querySelector('[data-set=sound]').value=M.sound?1:0; ov.querySelector('[data-set=autoSwitch]').value=M.autoSwitch?1:0; const qs=ov.querySelector('[data-set=quality]'); if(qs) qs.value=S.quality||'auto';
+    ov.querySelectorAll('[data-set]').forEach(s=>s.onchange=()=>{ if(s.dataset.set==='quality'){ TR.R3.setQualitySetting(s.value); return; } const v=+s.value; if(s.dataset.set==='zoom'){ TR.Render.Rn.zoomLv=v; S.zoom=v; } if(s.dataset.set==='sound'){ M.sound=!!v; S.sound=!!v; TR.Audio.setOn(!!v);} if(s.dataset.set==='autoSwitch'){ M.autoSwitch=!!v; S.autoSwitch=!!v; } TR.saveSettings&&TR.saveSettings(); }); }
   if(tab==='tactics') bindTactics(ov, userT);
   if(tab==='subs') bindSubs(ov, M, userT);
+  if(tab==='shouts') bindShouts(ov, M, userT);
   ov.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>showMenu(b.dataset.tab));
   ov.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{ const a=b.dataset.a; if(a==='resume') resume(); if(a==='second'){ TR.Match.startSecondHalf(M); resume(); } if(a==='simrest') simRest(); if(a==='quit'){ if(confirm('Abandon this match? It will be quick-simmed from here.')) simRest(); } });
 }
@@ -139,7 +144,17 @@ function tacticsHtml(t){
    <div class="form-row"><label>Passing</label>${sel('passing',['Short','Mixed','Direct'])}</div></div>
    <p class="muted">Changes apply immediately. Formation swaps keep players in the same slot order (GK, defence, midfield, attack).</p>`;
 }
-function bindTactics(ov,t){ ov.querySelectorAll('[data-tac]').forEach(s=>s.onchange=()=>{ const k=s.dataset.tac; t.tac[k]= k==='formation'? s.value : +s.value; }); }
+function bindTactics(ov,t){ ov.querySelectorAll('[data-tac]').forEach(s=>s.onchange=()=>{ const k=s.dataset.tac; if(RUN) TR.Match.dropShout(RUN.M,t.side); t.tac[k]= k==='formation'? s.value : +s.value; }); }
+function shoutsHtml(M,t){
+  const sh=TR.Match.SHOUTS, cur=t.shout; const left=cur? Math.max(1,Math.ceil((cur.until-M.gameSec)/60)):0;
+  const switcher = RUN.o.mode==='watch' ? `<div class="mgr-sw">Managing <b>${esc(t.name)}</b> <button data-mgr="1">Switch to ${esc(M.teams[1-t.side].name)}</button></div>` : '';
+  return `${switcher}<p class="muted">Shouts change your team's approach straight away for 5 match minutes, then your own tactics return. ${cur?`<b class="hot">Active: ${sh[cur.id].name} (${left} min left)</b> <button data-shout="">Cancel</button>`:'No shout active.'}</p>
+   <div class="shouts">${Object.keys(sh).map(k=>`<button data-shout="${k}" class="${cur&&cur.id===k?'on':''}"><b>${sh[k].name}</b><span>${sh[k].desc}</span></button>`).join('')}</div>`;
+}
+function bindShouts(ov,M,t){
+  ov.querySelectorAll('[data-shout]').forEach(b=>b.onclick=()=>{ const k=b.dataset.shout; if(k) TR.Match.setShout(M,t.side,k); else TR.Match.clearShout(M,t.side,true); showMenu('shouts'); });
+  const sw=ov.querySelector('[data-mgr]'); if(sw) sw.onclick=()=>{ RUN.mgr=M.managed=1-t.side; showMenu('shouts'); };
+}
 function halftime(){ if(!RUN) return; RUN.paused=true; TR.Audio.stopCrowd(); showMenu('main'); }
 function fulltime(res){
   const R_=RUN; if(!R_||R_.done) return; R_.done=true; R_.paused=true; R_.result=res; const M=R_.M; const ov=R_.ov; ov.style.display='flex';

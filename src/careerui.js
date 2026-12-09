@@ -3,7 +3,9 @@
 (function(){
 const {esc,fmtMoney,clamp,R}=TR; const D=TR.Data; const C=()=>TR.Career; const G=()=>TR.Career.G;
 let view='home', sub={}; let sortKey={}; let sel={slot:null};
-const NAV=[['home','Home'],['inbox','Inbox'],['squad','Squad'],['tactics','Tactics'],['training','Training'],['fixtures','Fixtures'],['tables','Tables'],['cup','Crown Cup'],['transfers','Transfers'],['finances','Finances'],['club','Club'],['stats','Stats']];
+const NAV0=[['home','Home'],['inbox','Inbox'],['squad','Squad'],['tactics','Tactics'],['training','Training'],['fixtures','Fixtures'],['tables','Tables'],['cup','Crown Cup'],['transfers','Transfers'],['finances','Finances'],['club','Club'],['stats','Stats']];
+const isMulti=()=>C().activeHumans().length>1;
+const NAV=()=>isMulti()? NAV0.concat([['humans','Managers']]) : NAV0;
 const DIVS=()=>TR.World.DIV_NAMES;
 const posTag=p=>`<span class="pos p${p}">${p}</span>`;
 const kitSw=c=>`<span class="kit" style="background:${c.kit.home.shirt};border-color:${c.kit.home.shorts}"></span>`;
@@ -29,7 +31,7 @@ function shell(){
   const g=G(), u=C().me(); const unread=g.inbox.filter(m=>!m.read).length;
   document.getElementById('side').innerHTML = `<div class="brand"><b>TOUCHLINE REPUBLIC</b><span>${esc(g.manager.name)}</span></div>
     <div class="club">${kitSw(u)}<div><b>${esc(u.name)}</b><div class="muted">${DIVS()[u.div]}</div></div></div>
-    <nav>${NAV.map(n=>`<a class="${view===n[0]?'on':''}" data-nav="${n[0]}">${n[1]}${n[0]==='inbox'&&unread?`<span class="badge">${unread}</span>`:''}</a>`).join('')}</nav>
+    <nav>${NAV().map(n=>`<a class="${view===n[0]?'on':''}" data-nav="${n[0]}">${n[1]}${n[0]==='inbox'&&unread?`<span class="badge">${unread}</span>`:''}</a>`).join('')}</nav>
     <div class="cont"><button class="primary" id="btnCont">${contLabel()}</button></div>`;
   const day = g.stage==='mid'?0:g.stage==='wkd'?3:6;
   document.getElementById('topbar').innerHTML = `<span class="date">${C().fmtDate(C().dateOf(g.week,day))}</span><span class="muted">Season ${g.year}/${(g.year+1)%100}, week ${g.week}</span>
@@ -40,10 +42,10 @@ function shell(){
   document.getElementById('btnMenu').onclick=()=>{ const m=TR.UI.modal(`<h2>Menu</h2><div class="m-actions" style="justify-content:flex-start;flex-wrap:wrap"><button data-m="save">Save now</button><button data-m="export">Export save file</button><button data-m="settings">Settings</button><button data-m="controls">Match controls</button><button data-m="title" class="danger">Save and quit to title</button></div>`);
     m.el.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{ const a=b.dataset.m; if(a==='save'){ C().save(); TR.UI.toast('Saved'); } if(a==='export') C().exportSave(); if(a==='settings'){ m.close(); TR.UI.settingsModal(); } if(a==='controls'){ m.close(); TR.UI.modal('<h2>Controls</h2>'+TR.MatchUI.CONTROLS_HTML); } if(a==='title'){ C().save(); m.close(); TR.UI.title(); } }); };
 }
-function contLabel(){ const g=G(); if(g.sacked) return 'Job offers'; const f=C().nextUserFixture(); if(f && f.week===g.week && ((g.stage==='mid'&&f.day===2)||(g.stage!=='end'&&f.day===5))) return 'Match day &#9654;'; return 'Continue &#9654;'; }
+function contLabel(){ const g=G(); if(isMulti() && !g.pendingDay){ const me_=g.humans[g.persp]; if(!me_.ready && !me_.away) return 'Ready &#10003;'; const w=C().waitingFor().filter(h=>h!==g.persp); if(w.length) return 'Waiting for '+esc(w.map(h=>g.humans[h].name).join(', ')); } if(g.sacked) return 'Job offers'; const f=C().nextUserFixture(); if(f && f.week===g.week && ((g.stage==='mid'&&f.day===2)||(g.stage!=='end'&&f.day===5))) return 'Match day &#9654;'; return 'Continue &#9654;'; }
 function render(){
   if(!G()) return; shell(); const v=document.getElementById('view');
-  const fn={home,inbox,squad,tactics,training,fixtures,tables,cup,transfers,finances,club:clubView,stats}[view]||home;
+  const fn={humans:humansView,home,inbox,squad,tactics,training,fixtures,tables,cup,transfers,finances,club:clubView,stats}[view]||home;
   v.innerHTML=fn(); bindSort(v); bindCommon(v); if(binders[view]) binders[view](v);
 }
 function bindCommon(el){ el.querySelectorAll('[data-pid]').forEach(a=>a.onclick=e=>{ e.preventDefault(); e.stopPropagation(); playerModal(+a.dataset.pid); });
@@ -56,7 +58,12 @@ function cont(){
   const g=G(); TR.Audio.resume();
   if(g.sacked){ sackedModal(); return; }
   const issues=C().validateUserLineup();
+  if(isMulti() && !g.pendingDay){
+    const me_=g.humans[g.persp]; if(!me_.ready) C().applyCommand(g.persp,{t:'ready'});
+    if(!C().canAdvance()){ render(); TR.UI.toast('Waiting for '+C().waitingFor().map(h=>g.humans[h].name).join(', ')); return; }
+  }
   const r=C().advance();
+  if(!r.matchday && r.matchdays && r.matchdays.length){ render(); TR.UI.toast('Waiting for the other managers to finish their matches'); return; }
   if(r.matchday){ matchdayModal(r.matchday); render(); return; }
   if(r.seasonEnd){ render(); seasonModal(); return; }
   if(r.sacked||g.sacked){ render(); sackedModal(); return; }
@@ -113,6 +120,20 @@ function reportHtml(f){
 function reportModal(fid){ const f=G().fixtures.find(x=>x.id===fid); if(!f||!f.res) return; const m=TR.UI.modal(reportHtml(f)); bindCommon(m.el); }
 
 // ---------- HOME ----------
+function humansPanel(){
+  const g=G(); const me_=g.humans[g.persp];
+  const rows=C().humanIds().map(h=>{ const r=g.humans[h]; const cid=C().human(h).clubId; const state=r.sacked?'<span class="muted">Without a club</span>':r.away?`<span class="pill">On holiday (${r.awayWeeks} wk)</span>`:r.ready?'<b class="good">Ready</b>':'<span class="muted">Not ready</span>';
+    return `<tr class="${h===g.persp?'me':''}"><td>${esc(r.name)}${r.isHost?' <span class="muted">(host)</span>':''}${h===g.persp?' <span class="muted">(you)</span>':''}</td><td>${cid!=null?cl(cid):'-'}</td><td>${state}</td></tr>`; }).join('');
+  return `<div class="card-p"><h3>Managers</h3><table class="grid"><tr><th>Manager</th><th>Club</th><th>Status</th></tr>${rows}</table>
+    <div class="m-actions" style="justify-content:flex-start;flex-wrap:wrap;margin-top:8px">${me_.away?'<button data-hu="back">Back from holiday</button>':'<label class="muted" for="hWk">Holiday weeks</label><input id="hWk" type="number" min="1" max="30" value="3" style="width:70px"><button data-hu="holiday">Go on holiday</button>'}${me_.isHost?'<button class="danger" data-hu="force">Force continue</button>':''}</div>
+    <p class="muted">The game moves on when every manager who is not on holiday is ready. Your assistant looks after the club while you are away.</p></div>`;
+}
+function humansView(){ return humansPanel(); }
+binders.humans=el=>{ el.querySelectorAll('[data-hu]').forEach(b=>b.onclick=()=>{ const g=G(); const a=b.dataset.hu; let r;
+  if(a==='holiday') r=C().applyCommand(g.persp,{t:'holiday',weeks:+el.querySelector('#hWk').value||3});
+  else if(a==='back') r=C().applyCommand(g.persp,{t:'back'});
+  else { r=C().applyCommand(g.persp,{t:'forceAdvance'}); if(r.matchday){ matchdayModal(r.matchday); } }
+  if(r&&r.msg) TR.UI.toast(r.msg); C().save(); render(); }); };
 function home(){
   const g=G(), u=C().me(); const nf=C().nextUserFixture();
   const t=C().table(u.div); const idx=t.findIndex(r=>r.id===u.id); const from=clamp(idx-3,0,Math.max(0,t.length-7));
@@ -136,14 +157,23 @@ function home(){
    <div class="card-p"><h3>News</h3>${g.news.slice(0,8).map(n=>`<div class="news">${esc(n.txt)}</div>`).join('')||'<p class="muted">Quiet so far.</p>'}</div></div>`;
 }
 // ---------- INBOX ----------
+function offersBox(){
+  const g=G(), list=C().pendingOffersFor(g.persp); if(!list.length) return '';
+  const nm=hid=>esc((g.humans[hid]||{}).name||'A manager');
+  return `<div class="card-p" style="margin-bottom:10px"><h3>Offers waiting for you</h3>${list.map(o=>{ const p=g.players[o.pid]; const seller=o.toHid===g.persp; const fee=o.status==='countered'? o.counterFee : o.fee;
+    const what=o.kind==='loan'? `loan, ${o.wagePct}% of wages` : fmtMoney(fee);
+    return `<div style="padding:6px 0;border-top:1px solid var(--line)" data-offer="${o.id}"><b>${p?esc(p.first+' '+p.last):'Player'}</b> (${esc(C().clubName(o.fromClub))} from ${esc(C().clubName(o.toClub))}): ${what}<div class="muted">${seller?`From ${nm(o.fromHid)}`:`Counter-offer from ${nm(o.toHid)}`}; lapses at the end of the week</div>
+      <div class="m-actions" style="justify-content:flex-start">${seller?`<button class="primary" data-oa="accept">Accept</button><button data-oa="reject">Reject</button>${o.kind==='transfer'?`<input type="number" class="ctr" value="${Math.round(o.fee*1.25/5000)*5000}" step="5000" style="width:120px" aria-label="Counter fee"><button data-oa="counter">Counter</button>`:''}`:`<button class="primary" data-oa="accept">Accept counter</button><button data-oa="withdraw">Withdraw</button>`}</div></div>`; }).join('')}</div>`;
+}
 function inbox(){
   const g=G(); const cur=g.inbox.find(m=>m.id===sub.msg)||g.inbox[0]; if(cur) cur.read=true;
-  return `<div class="inbox"><div class="list">${g.inbox.map(m=>`<div class="m ${m.read?'':'unread'} ${cur&&m.id===cur.id?'on':''}" data-msg="${m.id}"><b>${esc(m.subj)}</b><div class="muted">${esc(m.from)} &middot; ${m.season}/${(m.season+1)%100} wk ${m.week}</div></div>`).join('')||'<p class="muted" style="padding:10px">Empty.</p>'}</div>
+  return offersBox()+`<div class="inbox"><div class="list">${g.inbox.map(m=>`<div class="m ${m.read?'':'unread'} ${cur&&m.id===cur.id?'on':''}" data-msg="${m.id}"><b>${esc(m.subj)}</b><div class="muted">${esc(m.from)} &middot; ${m.season}/${(m.season+1)%100} wk ${m.week}</div></div>`).join('')||'<p class="muted" style="padding:10px">Empty.</p>'}</div>
    <div class="read">${cur?`<h2>${esc(cur.subj)}</h2><div class="muted">From ${esc(cur.from)}</div><div>${cur.body}</div>${cur.bid?bidActions(cur):''}`:''}</div></div>`;
 }
 function bidActions(m){ if(m.bid.done) return `<p class="muted">Outcome: ${esc(m.bid.result||'closed')}</p>`; return `<div class="m-actions" style="justify-content:flex-start"><button class="primary" data-bid="accept">Accept</button><button data-bid="reject">Reject</button><input type="number" id="ctrFee" value="${Math.round(m.bid.fee*1.25/5000)*5000}" step="5000" style="width:130px"><button data-bid="counter">Counter-offer</button></div>`; }
 binders.home=el=>{ const b=el.querySelector('[data-a=tutdone]'); if(b) b.onclick=()=>{ G().tutDone=true; C().save(); render(); }; };
-binders.inbox=el=>{ el.querySelectorAll('[data-msg]').forEach(d=>d.onclick=()=>{ sub.msg=+d.dataset.msg; render(); });
+binders.inbox=el=>{ el.querySelectorAll('[data-offer]').forEach(box=>box.querySelectorAll('[data-oa]').forEach(b=>b.onclick=()=>{ const ctr=box.querySelector('.ctr'); const r=C().applyCommand(G().persp,{t:'respond', offerId:+box.dataset.offer, action:b.dataset.oa, fee:ctr?+ctr.value:0}); TR.UI.toast(r.msg||(r.ok?'Done':'Not possible')); C().save(); render(); }));
+  el.querySelectorAll('[data-msg]').forEach(d=>d.onclick=()=>{ sub.msg=+d.dataset.msg; render(); });
   el.querySelectorAll('[data-bid]').forEach(b=>b.onclick=()=>{ const g=G(); const cur=g.inbox.find(m=>m.id===sub.msg)||g.inbox[0]; const r=C().answerBid(cur.id,b.dataset.bid, +(el.querySelector('#ctrFee')||{}).value); TR.UI.toast(r.msg); C().save(); render(); }); };
 
 // ---------- SQUAD ----------

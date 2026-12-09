@@ -13,7 +13,7 @@ Folder: C:/jarvis/documents/2026-12-08/touchline-republic-v2 (git repo; v1 untou
 - [ ] 4 Quality settings + auto-lower on low FPS
 - [ ] 5 Watch mode live subs/shouts/tactics in 3D
 - [x] 6 FM online research -> ONLINE.md
-- [ ] 7 Career multi-manager refactor (G.humans, perspective, holiday, h2h transfers/loans)
+- [x] 7 Career multi-manager refactor: humans{ready,away,isHost,joinedWeek}, canAdvance/tryAdvance/force, holiday N wks, h2h offers (expire at weekly), fixture.hvh, applyCommand, serializeCareer/loadCareer (state v3), Managers panel + offers inbox + Ready button; tests/multi.js + multiui.js pass, single-player identical to baseline
 - [ ] 8 Net layer (PeerJS host-authoritative, room codes, commands, state sync, ready/continue, force, kick, chat, rejoin)
 - [ ] 9 Online UI (lobby, club pick/takeover, player list ready states, chat/news feed)
 - [ ] 10 Human v human matches (shared 3D match, input relay, fallback watch+manage)
