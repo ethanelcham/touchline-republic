@@ -16,6 +16,8 @@ for f in ORDER:
     p = os.path.join(src, f)
     if os.path.exists(p):
         js.append('/* ==== %s ==== */\n' % f + open(p, encoding='utf-8').read())
+fbp = os.path.join(here, 'firebase-config.js')
+if os.path.exists(fbp): js.insert(0, '/* ==== firebase-config.js ==== */\n' + open(fbp, encoding='utf-8').read())
 code = '\n'.join(js).replace('</script', '<\\/script')
 BODY = """<div id="title" class="title"></div>
 <div id="app" style="display:none"><aside id="side"></aside><div id="main"><div id="topbar"></div><div id="view"></div></div></div>

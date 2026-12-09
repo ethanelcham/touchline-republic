@@ -272,6 +272,16 @@ window.THREE = THREE; window.dispatchEvent(new Event('three-ready'));
 <div id="app" style="display:none"><aside id="side"></aside><div id="main"><div id="topbar"></div><div id="view"></div></div></div>
 <div id="matchLayer"></div><div id="toast"></div>
 <script>
+/* ==== firebase-config.js ==== */
+// Public web config (safe to commit: access is enforced by database.rules.json + anonymous auth).
+window.TR_FIREBASE_CONFIG = {
+  apiKey: "AIzaSyBCKTOJgtgpiHSLGvoPVwE-8zaZ2vEaLgo",
+  authDomain: "touchline-republic.firebaseapp.com",
+  databaseURL: "https://touchline-republic-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "touchline-republic",
+  appId: "1:547565823308:web:ae5b1e35e20080ab9f9be9"
+};
+
 /* ==== util.js ==== */
 // ---------- util.js : rng + helpers ----------
 'use strict';
