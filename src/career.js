@@ -23,19 +23,45 @@ function wageBill(c){ return squad(c).reduce((s,p)=>s+(p.onLoanFrom&&p.loanWageP
 function say(subj, body, opts){ const m=Object.assign({id:TR.uid(), week:G.week, season:G.year, subj, body, read:false, from:'Club secretary'}, opts||{}); G.inbox.unshift(m); if(G.inbox.length>250) G.inbox.length=250; return m; }
 function news(txt){ G.news.unshift({week:G.week, season:G.year, txt}); if(G.news.length>120) G.news.length=120; }
 
+// ---------- humans (multi-manager) ----------
+// Per-human fields live in G.humans[hid]. The perspective human (G.persp) also has them loaded into the legacy
+// top-level fields (G.userClubId, G.fin, ...) which share references with the record; syncPersp() writes back
+// any top-level reassignments (G.fin = {...}, G.sacked = true, ...).
+const LEG={userClubId:'clubId', manager:'manager', fin:'fin', board:'board', scouting:'scouting', inbox:'inbox', shortlist:'shortlist', training:'training', sacked:'sacked', jobOffers:'jobOffers'};
+function syncPersp(){ if(!G||!G.humans||!G.persp||!G.humans[G.persp]) return; const h=G.humans[G.persp]; for(const k in LEG) h[LEG[k]]=G[k]===undefined?null:G[k]; }
+function loadPersp(hid){ const h=G.humans[hid]; for(const k in LEG) G[k]=h[LEG[k]]; G.persp=hid; }
+function setPerspective(hid){ if(!G||!G.humans||!G.humans[hid]) throw new Error('unknown human '+hid); if(hid===G.persp) return G; syncPersp(); loadPersp(hid); return G; }
+function withHuman(hid, fn){ if(!G.humans[hid]) return undefined; if(hid===G.persp) return fn(); const prev=G.persp; setPerspective(hid); try{ return fn(); } finally { if(G.humans[prev]) setPerspective(prev); } }
+function hv(hid,k){ return hid===G.persp? G[k] : G.humans[hid][LEG[k]]; }
+function humanIds(){ return G&&G.humans? Object.keys(G.humans) : []; }
+function activeHumans(){ return humanIds().filter(h=>!hv(h,'sacked')); }
+function humanOf(cid){ if(cid==null||!G||!G.humans) return null; for(const h in G.humans){ if(hv(h,'userClubId')===cid && !hv(h,'sacked')) return h; } return null; }
+function humanClubIds(){ return activeHumans().map(h=>hv(h,'userClubId')); }
+function humanMap(){ const m={}; for(const h of activeHumans()) m[hv(h,'userClubId')]=h; return m; }
+function freeClubs(){ const hc=new Set(humanClubIds()); return G.clubs.filter(c=>!hc.has(c.id)).map(c=>c.id); }
+function human(hid){ syncPersp(); return G.humans[hid||G.persp]||null; }
+function sayTo(hid, subj, body, opts){ if(!hid||!G.humans[hid]) return null; return withHuman(hid, ()=>say(subj, body, opts)); }
+function feed(txt, hid){ if(!G.feed) G.feed=[]; G.feed.unshift({week:G.week, season:G.year, txt, hid:hid||null}); if(G.feed.length>200) G.feed.length=200; }
+function mgrName(hid){ const h=G.humans[hid]||(G.retired&&G.retired[hid]); return h? (h.name||'A manager') : 'A manager'; }
+
 // ---------- new career ----------
 function newCareer(o){
-  const W=Wd.generate(o.seed||20261126);
-  G={ v:1, year:2026, week:1, stage:'mid', userClubId:o.clubId, manager:{name:o.name||'The Gaffer', joined:2026, rep:o.mrep||40, games:0, w:0,d:0,l:0, trophies:[], clubs:[o.clubId]},
+  const W=Wd.generate(o.seed||20261126); const hid=o.hid||'local';
+  G={ v:2, year:2026, week:1, stage:'mid', userClubId:o.clubId, manager:{name:o.name||'The Gaffer', joined:2026, rep:o.mrep||40, games:0, w:0,d:0,l:0, trophies:[], clubs:[o.clubId]},
     clubs:W.clubs, players:W.players, free:W.free, fixtures:[], cup:{round:0, alive:[], ties:[]}, inbox:[], news:[], history:[], transfers:[],
-    training:{focus:'balanced', intensity:2, indiv:{}}, scouting:{known:{}, assign:[], budget:0, reports:[]}, shortlist:[], fin:null, board:null, difficulty:o.difficulty==null?1:o.difficulty, halfLen:o.halfLen||240, sacked:false, uid:0, settings:{} };
+    training:{focus:'balanced', intensity:2, indiv:{}}, scouting:{known:{}, assign:[], budget:0, reports:[]}, shortlist:[], fin:null, board:null, difficulty:o.difficulty==null?1:o.difficulty, halfLen:o.halfLen||240, sacked:false, jobOffers:null, uid:0, settings:{},
+    humans:{}, persp:hid, retired:{}, offers:[], feed:[], mp:!!o.mp, pendingDay:null };
+  G.humans[hid]={hid, name:o.name||'The Gaffer', holiday:false};
   for(const c of G.clubs){ c.lineup=null; c.duties=new Array(11).fill('S'); c.points=0; }
   for(const p of Object.values(G.players)) initStats(p);
   const u=me(); u.lineup=Wd.pickLineup(u,G.players);
   setupSeason(true);
-  say(`Welcome to ${u.name}`, `<p>The board of ${u.name} welcomes you as the new manager.</p><p>${u.name} play at ${u.stadium} (capacity ${u.cap.toLocaleString()}). The club was founded in ${u.founded} and are known as ${u.nick}.</p><p><b>Board expectation:</b> ${G.board.expectText}.</p><p>Your transfer budget is <b>${fmtMoney(G.fin.transferBudget)}</b> and the weekly wage budget is <b>${fmtMoney(G.fin.wageBudget)}</b>. The transfer window is open until the end of pre-season (week 5) and again in January.</p><p>Set your tactics, check the squad and press <b>Continue</b> to move through the season. On match days you can play the game yourself, watch it, or quick-sim it.</p>`, {from:'Chairman'});
+  welcomeMsg();
+  syncPersp(); if(G.mp) feed(`${G.manager.name} takes charge of ${u.name}.`, hid);
   save(); return G;
 }
+function welcomeMsg(){ const u=me();
+  say(`Welcome to ${u.name}`, `<p>The board of ${u.name} welcomes you as the new manager.</p><p>${u.name} play at ${u.stadium} (capacity ${u.cap.toLocaleString()}). The club was founded in ${u.founded} and are known as ${u.nick}.</p><p><b>Board expectation:</b> ${G.board.expectText}.</p><p>Your transfer budget is <b>${fmtMoney(G.fin.transferBudget)}</b> and the weekly wage budget is <b>${fmtMoney(G.fin.wageBudget)}</b>. The transfer window is open until the end of pre-season (week 5) and again in January.</p><p>Set your tactics, check the squad and press <b>Continue</b> to move through the season. On match days you can play the game yourself, watch it, or quick-sim it.</p>`, {from:'Chairman'}); }
 function initStats(p){ p.stats={apps:0,goals:0,assists:0,ratSum:0,clean:0,yel:0,red:0,motm:0,mins:0}; if(!p.career) p.career={apps:0,goals:0}; if(!p.form) p.form=[]; if(p.fit==null) p.fit=100; if(p.susp==null) p.susp=0; }
 
 // ---------- season setup ----------
@@ -53,7 +79,14 @@ function setupSeason(first){
   const lower=R.shuffle(G.clubs.filter(c=>c.div>0).map(c=>c.id));
   G.cup={round:1, alive:G.clubs.map(c=>c.id), ties:[], winners:[], log:{}};
   for(let i=0;i<lower.length;i+=2) G.fixtures.push({id:TR.uid(), week:CUP_WEEKS[1], day:2, comp:'C', round:1, h:lower[i], a:lower[i+1], res:null});
-  // board + finances
+  // board + finances, per human
+  for(const hid of activeHumans()) withHuman(hid, ()=>setupHumanSeason(first));
+  const hm=humanMap();
+  for(const c of G.clubs){ if(!hm[c.id]) c.tac.formation = c.tac.formation||'4-4-2'; c.form=[]; }
+  for(const p of Object.values(G.players)) p.ovS=D.overall(p);
+}
+// board expectation, budgets and squad knowledge for the current perspective human (also used when a human joins mid-season)
+function setupHumanSeason(first){
   const u=me();
   const divClubs=G.clubs.filter(c=>c.div===u.div).map(c=>({c, s:Wd.clubStrength(c,G.players)})).sort((a,b)=>b.s-a.s);
   const rank=divClubs.findIndex(x=>x.c===u)+1;
@@ -66,8 +99,6 @@ function setupSeason(first){
   const prevSeasonFin = G.fin;
   G.fin={ transferBudget: Math.max(0, Math.round(u.balance*(first?0.35:0.4)/10000)*10000), wageBudget: Math.round(bill*1.08/100)*100, inc:{gate:0,tv:0,spons:0,prize:0,sales:0}, exp:{wages:0,fees:0,scout:0,facil:0}, hist: [] , ticket:[6,9,14][2-u.div] };
   if(prevSeasonFin && prevSeasonFin.hist) G.fin.hist = prevSeasonFin.hist.slice(-60);
-  for(const c of G.clubs){ if(c.id!==G.userClubId) c.tac.formation = c.tac.formation||'4-4-2'; c.form=[]; }
-  for(const p of Object.values(G.players)) p.ovS=D.overall(p);
   // knowledge: own squad full
   for(const id of u.squad) G.scouting.known[id]=100;
 }
@@ -96,7 +127,7 @@ function autoFixLineup(){ const u=me(); const F=D.FORMATIONS[u.tac.formation]; c
   const bench=squad(u).filter(q=>!used.has(q.id)&&!q.inj&&!(q.susp>0)&&!u.lineup.bench.includes(q.id)).sort((a,b)=>D.overall(b)-D.overall(a));
   while(u.lineup.bench.length<9 && bench.length) u.lineup.bench.push(bench.shift().id);
 }
-function lineupFor(c){ if(c.id===G.userClubId){ validateUserLineup(); autoFixLineup(); return {xi:c.lineup.xi.filter(Boolean), bench:c.lineup.bench.slice(0,9)}; } return Wd.pickLineup(c,G.players); }
+function lineupFor(c){ const hid=humanOf(c.id); if(hid) return withHuman(hid, ()=>{ validateUserLineup(); autoFixLineup(); return {xi:c.lineup.xi.filter(Boolean), bench:c.lineup.bench.slice(0,9)}; }); return Wd.pickLineup(c,G.players); }
 function aiTactics(c, oppC){ // light adaptation
   const t=Object.assign({},c.tac); if(!oppC) return t; const s1=Wd.clubStrength(c,G.players), s2=Wd.clubStrength(oppC,G.players);
   if(s1-s2>4) t.mentality=Math.min(5,c.tac.mentality+1); else if(s2-s1>4) t.mentality=Math.max(1,c.tac.mentality-1); return t; }
@@ -104,19 +135,31 @@ function aiTactics(c, oppC){ // light adaptation
 // ---------- advancing ----------
 function nextUserFixture(){ return G.fixtures.filter(f=>!f.res && (f.h===G.userClubId||f.a===G.userClubId)).sort((a,b)=>a.week-b.week||a.day-b.day)[0]; }
 function fixturesThisWeek(){ return G.fixtures.filter(f=>f.week===G.week); }
-// advance until a user match day or the end of one week. returns {matchday:fixture} or {week:true}
+function dayFixtures(day){ return fixturesThisWeek().filter(f=>f.day===day); }
+function stageDay(){ return G.stage==='mid'? 2 : G.stage==='wkd'? 5 : null; }
+function isHumanFx(f){ return !!(humanOf(f.h)||humanOf(f.a)); }
+function needsHumanPlay(f){ return [f.h,f.a].some(cid=>{ const h=humanOf(cid); return h && !G.humans[h].holiday; }); }
+function pendingHuman(day){ return dayFixtures(day).filter(f=>!f.res && isHumanFx(f)); }
+function simHolidayFixtures(day){ for(const f of dayFixtures(day)) if(!f.res && isHumanFx(f) && !needsHumanPlay(f)) playSim(f); }
+function persFx(list){ return list.find(f=>humanOf(f.h)===G.persp||humanOf(f.a)===G.persp)||null; }
+// sim every remaining fixture of the day, handle the cup round, move the stage on
+function completeDay(day){
+  for(const f of dayFixtures(day)) if(!f.res) playSim(f);
+  const cupF=dayFixtures(day).find(f=>f.comp==='C');
+  if(day===2 && cupF) afterCupRound(cupF.round);
+  G.stage = day===2? 'wkd' : 'end'; G.pendingDay=null;
+}
+// advance until a day with a human fixture or the end of one week.
+// returns {matchday:<perspective human's fixture or null>, matchdays:[all unplayed fixtures that day involving a human]} or {week:true} / {seasonEnd:true} / {sacked:true}
 function advance(){
-  if(G.sacked) return {sacked:true};
+  if(G.sacked && !G.mp && humanIds().length<=1) return {sacked:true};
   for(let guard=0; guard<4; guard++){
-    if(G.stage==='mid' || G.stage==='wkd'){
-      const day = G.stage==='mid'? 2 : 5;
-      const fx=fixturesThisWeek().filter(f=>f.day===day && !f.res);
-      const mine=fx.find(f=>f.h===G.userClubId||f.a===G.userClubId);
-      if(mine) return {matchday:mine};
-      for(const f of fx) playSim(f);
-      if(day===2 && fx.length && fx[0].comp==='C') afterCupRound(fx[0].round);
-      if(day===5 && fixturesThisWeek().some(f=>f.comp==='C'&&f.day===5)) {}
-      G.stage = G.stage==='mid'? 'wkd' : 'end';
+    const day=stageDay();
+    if(day){
+      simHolidayFixtures(day);
+      const pend=pendingHuman(day);
+      if(pend.length){ G.pendingDay={week:G.week, day}; return {matchday:persFx(pend), matchdays:pend}; }
+      completeDay(day);
       continue;
     }
     if(G.stage==='end'){
@@ -130,15 +173,29 @@ function advance(){
   }
   return {week:true};
 }
-function finishUserMatch(f, res){ applyResult(f, res); const day=f.day; const fx=fixturesThisWeek().filter(x=>x.day===day && !x.res); for(const x of fx) playSim(x);
-  if(f.comp==='C' && day===2) afterCupRound(f.round);
-  G.stage = day===2? 'wkd' : 'end'; save(); }
-function simTeam(c, oppC){ const lu=lineupFor(c); return {players:lu.xi.map(id=>G.players[id]), bench:lu.bench.map(id=>G.players[id]), tac: c.id===G.userClubId? c.tac : aiTactics(c,oppC), lu}; }
+function fxById(f){ const id=f&&typeof f==='object'? f.id : f; return G.fixtures.find(x=>x.id===id)||null; }
+// apply the result of one human fixture; completes the day when every human fixture of the day has a result
+function finishHumanMatch(f, res){
+  f=fxById(f); if(!f) return {ok:false, msg:'Unknown fixture.'};
+  if(f.res) return {ok:false, msg:'That match has already been played.', dayComplete:dayComplete()};
+  applyResult(f, res);
+  let done=false;
+  if(f.week===G.week && stageDay()===f.day){ simHolidayFixtures(f.day); if(!pendingHuman(f.day).length){ completeDay(f.day); done=true; } }
+  save(); return {ok:true, dayComplete:done};
+}
+function finishUserMatch(f, res){ return finishHumanMatch(f, res); }
+function dayComplete(){ return !G.pendingDay; }
+// quick-sim a human fixture with both clubs' saved line-ups/tactics, then finish it like a played match
+function simHumanMatch(f){
+  f=fxById(f); if(!f||f.res) return {ok:false, msg:'Nothing to sim.'};
+  const h=club(f.h), a=club(f.a); const res=TR.Sim.simulate(simTeam(h,a), simTeam(a,h), {needWinner:f.comp==='C', neutral:f.comp==='C'&&f.round===6});
+  const r=finishHumanMatch(f,res); r.fixture=f; return r; }
+function simTeam(c, oppC){ const lu=lineupFor(c); return {players:lu.xi.map(id=>G.players[id]), bench:lu.bench.map(id=>G.players[id]), tac: humanOf(c.id)? c.tac : aiTactics(c,oppC), lu}; }
 function playSim(f){ const h=club(f.h), a=club(f.a); const th=simTeam(h,a), ta=simTeam(a,h); const res=TR.Sim.simulate(th,ta,{needWinner:f.comp==='C', neutral:f.comp==='C'&&f.round===6}); applyResult(f,res); }
 function applyResult(f, res){
   f.res={hs:res.hs, as:res.as, pens:res.pens||null, motm:res.motm, ev:(res.events||[]).filter(e=>['goal','red','pen','inj','yellow','sub'].includes(e.type)).map(e=>({t:e.type,s:e.team,m:e.min,n:e.name||'',a:e.aname||null,pid:e.pid})), st:res.stats? res.stats.map(s=>({poss:s.poss,shots:s.shots,onT:s.onT,corners:s.corners||0})):null, played:!!res.played};
   const h=club(f.h), a=club(f.a);
-  const isUser = f.h===G.userClubId||f.a===G.userClubId;
+  const hidH=humanOf(f.h), hidA=humanOf(f.a);
   // player updates
   const involved=new Set();
   for(const k in res.ps){ const r=res.ps[k]; const p=G.players[k]; if(!p) continue; involved.add(p.id);
@@ -147,8 +204,8 @@ function applyResult(f, res){
       const drain = r.energy!=null && res.played ? (1-r.energy)*100*0.9 : r.mins/90*(26-p.a.sta/8);
       p.fit = Math.round(clamp(p.fit - drain*0.85, 25, 100)); p.sharp=clamp((p.sharp||70)+8,0,100);
       p.mor = clamp(p.mor + (r.rating>=7.5?3:r.rating<6?-2:0), 5, 100); }
-    if(r.yel){ p.stats.yel++; p.yc=(p.yc||0)+1; if(p.yc%5===0){ p.susp=(p.susp||0)+1; if(p.clubId===G.userClubId) say(`${p.last} suspended`, `<p>${p.first} ${p.last} has picked up his ${p.yc}th yellow card of the season and will miss the next match.</p>`,{from:'VFA'}); } }
-    if(r.red){ p.stats.red++; const n=R.i(1,3); p.susp=(p.susp||0)+n+1; if(p.clubId===G.userClubId) say(`${p.last} sent off`, `<p>${p.first} ${p.last} has been banned for ${n} match${n>1?'es':''} after his red card.</p>`,{from:'VFA'}); }
+    if(r.yel){ p.stats.yel++; p.yc=(p.yc||0)+1; if(p.yc%5===0){ p.susp=(p.susp||0)+1; sayTo(humanOf(p.clubId), `${p.last} suspended`, `<p>${p.first} ${p.last} has picked up his ${p.yc}th yellow card of the season and will miss the next match.</p>`,{from:'VFA'}); } }
+    if(r.red){ p.stats.red++; const n=R.i(1,3); p.susp=(p.susp||0)+n+1; sayTo(humanOf(p.clubId), `${p.last} sent off`, `<p>${p.first} ${p.last} has been banned for ${n} match${n>1?'es':''} after his red card.</p>`,{from:'VFA'}); }
     if(r.injured && !p.inj){ injure(p, true); }
   }
   // suspensions served
@@ -161,47 +218,59 @@ function applyResult(f, res){
   const att = Math.round(Math.min(h.cap, h.cap*clamp(0.5+h.rep/220+(f.comp==='C'?0.1:0)+((h.form||[]).slice(-3).filter(x=>x==='W').length*0.04)+R.r(-0.05,0.05),0.25,1)));
   f.res.att=att; const ticket=[14,9,6][h.div]; const gate=att*ticket;
   h.balance+=gate; if(f.comp==='C'){ h.balance+=25000; a.balance+=25000; }
-  if(h.id===G.userClubId){ G.fin.inc.gate+=gate; if(f.comp==='C') G.fin.inc.prize+=25000; }
-  if(a.id===G.userClubId && f.comp==='C') G.fin.inc.prize+=25000;
-  // manager + board
-  if(isUser){
-    const mine = f.h===G.userClubId? 0:1; const gf=mine?res.as:res.hs, ga=mine?res.hs:res.as; const won = mine? aw:hw;
+  if(hidH) withHuman(hidH, ()=>{ G.fin.inc.gate+=gate; if(f.comp==='C') G.fin.inc.prize+=25000; });
+  if(hidA && f.comp==='C') withHuman(hidA, ()=>{ G.fin.inc.prize+=25000; });
+  // manager + board (for every human involved)
+  for(const [hid,mine] of [[hidH,0],[hidA,1]]) if(hid) withHuman(hid, ()=>{ const gf=mine?res.as:res.hs, ga=mine?res.hs:res.as; const won = mine? aw:hw;
     G.manager.games++; if(gf>ga||won&&gf===ga) G.manager.w++; else if(gf===ga) G.manager.d++; else G.manager.l++;
     const u=me(), o=mine?h:a; const su=Wd.clubStrength(u,G.players), so=Wd.clubStrength(o,G.players);
     const expPts = clamp(1.35 + (su-so)*0.12 + (mine===0?0.25:-0.15), 0.2, 2.6);
     const pts = gf>ga?3:gf===ga?1:0;
     let delta = (pts-expPts)*2.2; if(f.comp==='C'){ delta = won? 2 : -2*(f.round>=3?0.5:1.5); if(won&&f.round===6) delta=20; }
     G.board.conf = clamp(G.board.conf+delta, 0, 100);
-    const oName=o.name; const line = `${club(f.h).name} ${res.hs}-${res.as} ${club(f.a).name}${res.pens?` (pens ${res.pens.h}-${res.pens.a})`:''}`;
-    news(line);
-  }
+  });
+  if(hidH||hidA){ const line = `${club(f.h).name} ${res.hs}-${res.as} ${club(f.a).name}${res.pens?` (pens ${res.pens.h}-${res.pens.a})`:''}`;
+    news(line); if(hidH&&hidA) feed(`${line} (${mgrName(hidH)} v ${mgrName(hidA)})`, null); }
 }
 function injure(p, inMatch){ const w = clamp(Math.round(R.r(1,4)*p.prone*(R.chance(0.15)?3:1)),1,20); p.inj=w; p.injName=R.pick(INJ); p.fit=Math.min(p.fit,70);
-  if(p.clubId===G.userClubId) say(`Injury: ${p.first} ${p.last}`, `<p>${p.first} ${p.last} has suffered a <b>${p.injName}</b> ${inMatch?'in the match':'in training'} and is expected to be out for <b>${w} week${w>1?'s':''}</b>.</p>`,{from:'Physio'}); }
+  sayTo(humanOf(p.clubId), `Injury: ${p.first} ${p.last}`, `<p>${p.first} ${p.last} has suffered a <b>${p.injName}</b> ${inMatch?'in the match':'in training'} and is expected to be out for <b>${w} week${w>1?'s':''}</b>.</p>`,{from:'Physio'}); }
 function afterCupRound(round){
   const ties=G.fixtures.filter(f=>f.comp==='C'&&f.round===round); if(!ties.length||!ties.every(f=>f.res)) return;
   if(G.cup.round>round) return;
   const winners=ties.map(f=>{ const r=f.res; const hw = r.hs>r.as || (r.hs===r.as && r.pens && r.pens.h>r.pens.a); return hw? f.h : f.a; });
   const losers=ties.map(f=>{ const r=f.res; const hw = r.hs>r.as || (r.hs===r.as && r.pens && r.pens.h>r.pens.a); return hw? f.a : f.h; });
-  if(losers.includes(G.userClubId)) say(`Crown Cup exit`, `<p>${me().name} are out of the Crown Cup at the ${CUP_NAMES[round].toLowerCase()} stage.</p>`,{from:'VFA'});
+  for(const hid of activeHumans()) withHuman(hid, ()=>{ if(losers.includes(G.userClubId)) say(`Crown Cup exit`, `<p>${me().name} are out of the Crown Cup at the ${CUP_NAMES[round].toLowerCase()} stage.</p>`,{from:'VFA'}); });
   if(round===6){ const w=winners[0]; G.cup.winner=w; G.cup.runnerUp=losers[0]; club(w).balance+=1000000; club(losers[0]).balance+=400000; news(`${club(w).name} win the Crown Cup!`);
-    if(w===G.userClubId){ G.fin.inc.prize+=1000000; G.manager.trophies.push(`${G.year}/${(G.year+1)%100} Crown Cup`); G.board.conf=clamp(G.board.conf+15,0,100); say('Crown Cup winners!', `<p>You have won the Crown Cup! The board is delighted and the trophy has been added to the cabinet. Prize money of ${fmtMoney(1000000)} has been paid.</p>`,{from:'Chairman'}); }
+    const wh=humanOf(w); if(wh){ feed(`${mgrName(wh)}'s ${club(w).name} win the Crown Cup!`, wh); withHuman(wh, ()=>{ G.fin.inc.prize+=1000000; G.manager.trophies.push(`${G.year}/${(G.year+1)%100} Crown Cup`); G.board.conf=clamp(G.board.conf+15,0,100); say('Crown Cup winners!', `<p>You have won the Crown Cup! The board is delighted and the trophy has been added to the cabinet. Prize money of ${fmtMoney(1000000)} has been paid.</p>`,{from:'Chairman'}); }); }
     G.cup.round=7; return; }
   let pool = winners.slice();
   if(round===1) pool = pool.concat(G.clubs.filter(c=>c.div===0).map(c=>c.id));
   R.shuffle(pool); const nr=round+1; G.cup.round=nr;
   for(let i=0;i<pool.length;i+=2) G.fixtures.push({id:TR.uid(), week:CUP_WEEKS[nr], day: nr===6?5:2, comp:'C', round:nr, h:pool[i], a:pool[i+1], res:null});
+  for(const hid of activeHumans()) withHuman(hid, ()=>{
   const mine=G.fixtures.find(f=>f.comp==='C'&&f.round===nr&&(f.h===G.userClubId||f.a===G.userClubId));
   if(mine){ const o=club(mine.h===G.userClubId?mine.a:mine.h); say(`Crown Cup draw: ${CUP_NAMES[nr]}`, `<p>The ${CUP_NAMES[nr].toLowerCase()} draw has been made. ${me().name} will ${mine.h===G.userClubId&&nr<6?'host':'face'} <b>${o.name}</b> (${TR.World.DIV_NAMES[o.div]}) in week ${CUP_WEEKS[nr]}${nr===6?' at the National Stadium':''}.</p>`,{from:'VFA'}); }
+  });
 }
 
 // ---------- weekly processing ----------
 function weekly(){
-  const u=me();
-  const intensity=G.training.intensity; const focus=G.training.focus;
-  for(const c of G.clubs){
-    const isU=c.id===G.userClubId; const fac=c.facilities;
-    const inten = isU? intensity : 2;
+  const hm=humanMap();
+  for(const c of G.clubs){ const hid=hm[c.id]; if(hid) withHuman(hid, ()=>weeklyClub(c,true)); else weeklyClub(c,false); }
+  const hs=activeHumans();
+  for(const hid of hs) withHuman(hid, weeklyScouting);
+  // transfers & AI
+  if(windowOpen()){ aiTransfers(); for(const hid of hs) withHuman(hid, ()=>aiBidsForUser()); }
+  else for(const hid of hs){ if(R.chance(0.06)) withHuman(hid, ()=>aiBidsForUser(true)); }
+  aiFreeAgents();
+  // youth intake
+  if(G.week===30) youthIntake();
+  for(const hid of hs) withHuman(hid, weeklyHuman);
+  expireOffers();
+}
+function weeklyClub(c, isU){
+    const fac=c.facilities;
+    const inten = isU? G.training.intensity : 2; const focus=G.training.focus;
     for(const p of squad(c)){
       if(p.inj>0){ p.inj--; if(p.inj===0 && isU) say(`${p.last} back in training`, `<p>${p.first} ${p.last} has recovered from his ${p.injName}.</p>`,{from:'Physio'}); p.fit=Math.min(p.fit,75); }
       p.fit = clamp(p.fit + [30,24,17][inten-1] + fac, 0, 100);
@@ -217,6 +286,7 @@ function weekly(){
     c.balance += tv + spons - wages - facil;
     if(isU){ G.fin.inc.tv+=tv; G.fin.inc.spons+=spons; G.fin.exp.wages+=wages; G.fin.exp.facil+=facil; }
   }
+function weeklyScouting(){
   // scouting
   for(const a of G.scouting.assign){ a.weeks--; }
   const done=G.scouting.assign.filter(a=>a.weeks<=0); G.scouting.assign=G.scouting.assign.filter(a=>a.weeks>0);
@@ -224,12 +294,9 @@ function weekly(){
     else if(a.pos){ const list=searchPlayers({pos:a.pos, maxAge:a.maxAge||40, notClub:G.userClubId}).filter(p=>!G.scouting.known[p.id]||G.scouting.known[p.id]<100).map(p=>({p, s:(D.overall(p)+ (p.pot-D.overall(p))*0.5)/Math.max(1,Math.log10(D.valueOf(p)+10))})).sort((x,y)=>y.s-x.s).slice(0,6);
       list.forEach(x=>G.scouting.known[x.p.id]=Math.max(G.scouting.known[x.p.id]||0,75));
       say(`Scouting: best value ${a.pos}s`, `<p>Our scouts have watched ${a.pos==='ST'?'strikers':a.pos+'s'} around the country. These stood out:</p><ul>${list.map(x=>`<li><a href="#" data-pid="${x.p.id}">${x.p.first} ${x.p.last}</a>, ${x.p.age}, ${clubName(x.p.clubId)}, current ${D.overall(x.p)}, value ${fmtMoney(D.valueOf(x.p))}</li>`).join('')}</ul>`,{from:'Chief scout'}); } }
-  // transfers & AI
-  if(windowOpen()){ aiTransfers(); aiBidsForUser(); }
-  else if(R.chance(0.06)) aiBidsForUser(true);
-  aiFreeAgents();
-  // youth intake
-  if(G.week===30) youthIntake();
+}
+function weeklyHuman(){
+  const u=me();
   // contract warnings
   if(G.week===26){ const exp=squad(u).filter(p=>p.yrs<=1 && !p.onLoanFrom); if(exp.length) say('Contracts expiring', `<p>These players' contracts end this season. Open a player to offer a new deal, or they will leave for free in the summer:</p><ul>${exp.map(p=>`<li><a href="#" data-pid="${p.id}">${p.first} ${p.last}</a> (${p.pos}, ${p.age}, ovr ${D.overall(p)})</li>`).join('')}</ul>`); }
   // unhappy players
@@ -273,7 +340,7 @@ function scoutReport(p){
 function topAttrs(p,n,best){ const ks=D.ATTRS.filter(k=>p.pos==='GK'||k!=='gk').sort((a,b)=>best? p.a[b]-p.a[a] : p.a[a]-p.a[b]).slice(0,n); return ks.map(k=>D.ATTR_NAMES[k].toLowerCase()).join(', '); }
 
 // ---------- transfers ----------
-function inXI(p){ const c=club(p.clubId); if(!c) return false; const lu=c.id===G.userClubId&&c.lineup? c.lineup : Wd.pickLineup(c,G.players); return lu.xi.includes(p.id); }
+function inXI(p){ const c=club(p.clubId); if(!c) return false; const lu=humanOf(c.id)&&c.lineup? c.lineup : Wd.pickLineup(c,G.players); return lu.xi.includes(p.id); }
 function askingPrice(p){ const v=D.valueOf(p); const c=club(p.clubId); if(!c) return 0; let k = inXI(p)? 1.35 : 1.0; if(p.listed) k=0.85; if(p.yrs<=1) k*=0.8; if(squad(c).length<=18) k*=1.3; return Math.round(v*k/5000)*5000; }
 function wageDemand(p, toClub){ const base=D.wageFor(p); const from=club(p.clubId); const rf = toClub? clamp(1 + ((from?from.rep:40)-toClub.rep)/120, 0.85, 1.3) : 1; return Math.round(base*rf*(p.age>=30?0.9:1)*1.1/10)*10; }
 function interested(p, toClub){ const from=club(p.clubId); const ov=D.overall(p); if(!from) return true; if(toClub.rep < from.rep-22 && ov>=60) return false; if(toClub.div>from.div+1) return false; return true; }
@@ -283,6 +350,7 @@ function makeBid(pid, fee){
   if(!windowOpen()) return {ok:false, msg:'The transfer window is closed.'};
   if(!from) return {ok:false,msg:'Free agent: offer a contract instead.'};
   if(fee>G.fin.transferBudget) return {ok:false, msg:`That is over your transfer budget (${fmtMoney(G.fin.transferBudget)}).`};
+  const sh=humanOf(from.id); if(sh && sh!==G.persp) return createOffer('transfer', p, fee, null, sh);
   const ask=askingPrice(p);
   if(squad(from).length<=17) return {ok:false, msg:`${from.name} won't sell: their squad is too thin.`};
   if(fee>=ask) return {ok:true, accepted:true, msg:`${from.name} accept your bid of ${fmtMoney(fee)}. Now agree personal terms.`};
@@ -300,12 +368,14 @@ function completeTransfer(pid, toId, fee, wage, yrs, loan){
   to.squad.push(pid); to.balance-=fee; p.clubId=toId; p.listed=false; p.loanList=false;
   if(loan){ p.onLoanFrom=from?from.id:null; p.loanWagePct=loan; } else { p.onLoanFrom=null; p.loanWagePct=null; p.wage=wage||p.wage; p.yrs=yrs||p.yrs; }
   p.mor=clamp(p.mor+10,5,100); p.num=0; Wd.assignNumbers(to,G.players);
-  if(toId===G.userClubId){ G.fin.transferBudget-=fee; G.fin.exp.fees+=fee; G.scouting.known[pid]=100; if(to.lineup) to.lineup.bench.push(pid); }
-  if(from&&from.id===G.userClubId){ G.fin.transferBudget+=Math.round(fee*0.8); G.fin.inc.sales+=fee; }
+  const th=humanOf(toId), fh=from? humanOf(from.id) : null;
+  if(th) withHuman(th, ()=>{ G.fin.transferBudget-=fee; G.fin.exp.fees+=fee; G.scouting.known[pid]=100; if(to.lineup) to.lineup.bench.push(pid); });
+  if(fh) withHuman(fh, ()=>{ G.fin.transferBudget+=Math.round(fee*0.8); G.fin.inc.sales+=fee; });
   G.transfers.unshift({season:G.year, week:G.week, pid, name:p.first+' '+p.last, from:from?from.id:null, to:toId, fee, loan:!!loan});
   news(`${loan?'Loan':'Transfer'}: ${p.first} ${p.last} ${from?'from '+from.name:'(free agent)'} to ${to.name}${loan?'':fee?' for '+fmtMoney(fee):' on a free'}.`);
 }
 function loanRequest(pid, pct){ const p=P(pid), u=me(), from=club(p.clubId); if(!windowOpen()) return {ok:false,msg:'The transfer window is closed.'}; if(!from) return {ok:false,msg:'Free agents sign permanently.'};
+  const sh=humanOf(from.id); if(sh && sh!==G.persp){ if(wageBill(u)+p.wage*pct/100 > G.fin.wageBudget) return {ok:false,msg:'Not enough room in the wage budget.'}; return createOffer('loan', p, 0, pct, sh); }
   if(inXI(p) && !p.loanList) return {ok:false, msg:`${from.name} won't loan out a first-team player.`};
   if(!interested(p,u)) return {ok:false, msg:`${p.last} doesn't want to join ${u.name}.`};
   const need = p.loanList? 50 : 75; if(pct<need) return {ok:false, counter:need, msg:`${from.name} want you to pay at least ${need}% of his wages.`};
@@ -323,11 +393,11 @@ function releasePlayer(pid){ const p=P(pid), u=me(); const cost=Math.round(p.wag
 function aiNeed(c){ // weakest position relative to formation
   const lu=Wd.pickLineup(c,G.players); const F=D.FORMATIONS[c.tac.formation]; let worst=null,ws=1e9; lu.xi.forEach((id,i)=>{ const p=G.players[id]; const s=p?D.overall(p,F[i][0]):0; if(s<ws){ws=s;worst=F[i][0];} }); return {pos:worst, ovr:ws}; }
 function aiTransfers(){
-  const n=R.i(2,5);
+  const n=R.i(2,5); const hm=humanMap();
   for(let k=0;k<n;k++){
-    const buyer=R.pick(G.clubs.filter(c=>c.id!==G.userClubId && c.balance>200000));
+    const buyer=R.pick(G.clubs.filter(c=>!hm[c.id] && c.balance>200000));
     if(!buyer) break; const need=aiNeed(buyer);
-    const pool=Object.values(G.players).filter(p=>p.pos===need.pos && p.clubId!==buyer.id && p.clubId!==G.userClubId && D.overall(p)>need.ovr+2 && !p.onLoanFrom && (!p.clubId || club(p.clubId).rep<=buyer.rep+5));
+    const pool=Object.values(G.players).filter(p=>p.pos===need.pos && p.clubId!==buyer.id && !hm[p.clubId] && D.overall(p)>need.ovr+2 && !p.onLoanFrom && (!p.clubId || club(p.clubId).rep<=buyer.rep+5));
     if(!pool.length) continue; const p=R.pick(pool.sort((a,b)=>D.valueOf(a)-D.valueOf(b)).slice(0,8));
     const fee = p.clubId? askingPrice(p) : 0; if(fee>buyer.balance*0.5) continue;
     if(p.clubId && squad(club(p.clubId)).length<=19) continue;
@@ -341,7 +411,7 @@ function aiBidsForUser(outsideWindow){
   for(const p of cand){
     if(outsideWindow && !p.listed) continue;
     if(!R.chance(p.listed?0.45:0.25)) continue;
-    const buyers=G.clubs.filter(c=>c.id!==u.id && c.balance>D.valueOf(p)*0.9 && aiNeed(c).ovr < D.overall(p));
+    const hm=humanMap(); const buyers=G.clubs.filter(c=>c.id!==u.id && !hm[c.id] && c.balance>D.valueOf(p)*0.9 && aiNeed(c).ovr < D.overall(p));
     if(!buyers.length) continue; const b=R.pick(buyers);
     const fee=Math.round(D.valueOf(p)*R.r(p.listed?0.75:0.9, p.listed?1.05:1.3)/5000)*5000;
     if(G.inbox.some(m=>m.bid && m.bid.pid===p.id && !m.bid.done)) continue;
@@ -356,7 +426,64 @@ function answerBid(msgId, action, counterFee){
   if(action==='accept'){ m.bid.done=true; m.bid.result='Accepted'; completeTransfer(p.id, b.id, m.bid.fee, wageDemand(p,b), R.i(2,4), 0); return {ok:true,msg:`${p.last} joins ${b.name} for ${fmtMoney(m.bid.fee)}.`}; }
   if(action==='counter'){ const max=D.valueOf(p)*R.r(1.1,1.45); if(counterFee<=max && b.balance>counterFee){ m.bid.done=true; m.bid.result='Accepted counter'; completeTransfer(p.id,b.id,counterFee,wageDemand(p,b),R.i(2,4),0); return {ok:true,msg:`${b.name} agree to pay ${fmtMoney(counterFee)}. ${p.last} has left.`}; } m.bid.done=true; m.bid.result='Talks ended'; return {ok:false,msg:`${b.name} walk away from the deal.`}; }
 }
-function aiFreeAgents(){ for(const c of G.clubs){ if(c.id===G.userClubId) continue; if(squad(c).length>=22) continue; const need=aiNeed(c); const fa=G.free.map(id=>G.players[id]).filter(p=>p.pos===need.pos||R.chance(0.2)).sort((a,b)=>D.overall(b)-D.overall(a))[0]; if(fa) completeTransfer(fa.id, c.id, 0, D.wageFor(fa), R.i(1,2), 0); } }
+function aiFreeAgents(){ const hm=humanMap(); for(const c of G.clubs){ if(hm[c.id]||c.id===G.userClubId) continue; if(squad(c).length>=22) continue; const need=aiNeed(c); const fa=G.free.map(id=>G.players[id]).filter(p=>p.pos===need.pos||R.chance(0.2)).sort((a,b)=>D.overall(b)-D.overall(a))[0]; if(fa) completeTransfer(fa.id, c.id, 0, D.wageFor(fa), R.i(1,2), 0); } }
+// ---------- human v human offers ----------
+function offerWeekIdx(season, week){ return season*100+week; }
+function offerLabel(o){ const p=P(o.pid); const nm=p? p.first+' '+p.last : 'the player'; return o.kind==='loan'? `a loan for ${nm} (${o.wagePct}% of his wages)` : `${nm} for ${fmtMoney(o.status==='countered'? o.counterFee : o.fee)}`; }
+function createOffer(kind, p, fee, wagePct, sellerHid){
+  const buyerHid=G.persp, buyerClub=G.userClubId, sellerClub=p.clubId;
+  if(G.offers.some(o=>o.pid===p.id && o.fromHid===buyerHid && (o.status==='pending'||o.status==='countered'))) return {ok:false, msg:'You already have an offer on the table for him.'};
+  const o={id:TR.uid(), kind, pid:p.id, fee:fee||0, wagePct:wagePct==null?null:wagePct, fromHid:buyerHid, toHid:sellerHid, fromClub:buyerClub, toClub:sellerClub, status:'pending', counterFee:null, week:G.week, season:G.year, wk:offerWeekIdx(G.year,G.week)};
+  G.offers.unshift(o); if(G.offers.length>150) G.offers=G.offers.filter((x,i)=>i<100||x.status==='pending'||x.status==='countered');
+  const bName=club(buyerClub).name, sName=club(sellerClub).name, who=mgrName(buyerHid);
+  sayTo(sellerHid, kind==='loan'? `Loan request for ${p.last}` : `Bid for ${p.last}: ${fmtMoney(fee)}`,
+    `<p><b>${bName}</b> (${TR.World.DIV_NAMES[club(buyerClub).div]}, managed by ${who}) ${kind==='loan'? `want to take ${p.first} ${p.last} on loan until the end of the season, paying <b>${wagePct}%</b> of his wages` : `have offered <b>${fmtMoney(fee)}</b> for ${p.first} ${p.last}`} (${p.pos}, ${p.age}, ovr ${D.overall(p)}, value ${fmtMoney(D.valueOf(p))}).</p><p>The offer expires in 2 weeks.</p>`,
+    {from:bName, offer:o.id, pid:p.id});
+  say(kind==='loan'? `Loan request sent: ${p.last}` : `Bid sent: ${p.last}`, `<p>Your ${kind==='loan'?'loan request':'bid'} for ${offerLabel(o)} has been sent to ${mgrName(sellerHid)}, manager of ${sName}. You will hear back in your inbox.</p>`, {from:'Chief executive', offer:o.id, pid:p.id});
+  return {ok:true, pending:true, offerId:o.id, msg:`Offer sent to ${mgrName(sellerHid)} (${sName}). Waiting for a reply.`};
+}
+function notifyBoth(o, subj, body){ for(const hid of [o.fromHid,o.toHid]) sayTo(hid, subj, body, {from:'Chief executive', offer:o.id, pid:o.pid}); }
+// hid = the human answering. seller: accept|reject|counter ; buyer: accept (a counter) | withdraw
+function respondOffer(offerId, hid, action, counterFee){
+  const o=(G.offers||[]).find(x=>x.id===offerId); if(!o) return {ok:false, msg:'Offer not found.'};
+  if(o.status!=='pending' && o.status!=='countered') return {ok:false, msg:'This offer is no longer open.'};
+  const p=P(o.pid); const isSeller=hid===o.toHid, isBuyer=hid===o.fromHid;
+  if(!isSeller && !isBuyer) return {ok:false, msg:'You are not part of this deal.'};
+  if(!p || p.clubId!==o.toClub || humanOf(o.toClub)!==o.toHid || humanOf(o.fromClub)!==o.fromHid){ o.status='withdrawn'; notifyBoth(o, 'Deal off', `<p>The deal for ${p?p.first+' '+p.last:'the player'} is off: circumstances have changed (the player or a manager has moved on).</p>`); return {ok:false, msg:'The deal is no longer possible.'}; }
+  const bName=club(o.fromClub).name, sName=club(o.toClub).name;
+  if(isSeller && o.status==='pending'){
+    if(action==='reject'){ o.status='rejected'; sayTo(o.fromHid, `Offer rejected: ${p.last}`, `<p>${mgrName(o.toHid)} (${sName}) has rejected your offer: ${offerLabel(o)}.</p>`, {from:sName, offer:o.id, pid:p.id}); p.mor=clamp(p.mor-(p.listed?6:2),5,100); return {ok:true, msg:'Offer rejected.'}; }
+    if(action==='counter'){ if(o.kind!=='transfer') return {ok:false, msg:'Loan requests can only be accepted or rejected.'}; const cf=Math.round(+counterFee||0); if(!(cf>0)) return {ok:false, msg:'Enter a counter-offer fee.'};
+      o.status='countered'; o.counterFee=cf; sayTo(o.fromHid, `Counter-offer: ${p.last} for ${fmtMoney(cf)}`, `<p>${mgrName(o.toHid)} (${sName}) turned down ${fmtMoney(o.fee)} for ${p.first} ${p.last} but would sell him for <b>${fmtMoney(cf)}</b>. Accept or withdraw.</p>`, {from:sName, offer:o.id, pid:p.id}); return {ok:true, msg:`Counter-offer of ${fmtMoney(cf)} sent to ${mgrName(o.fromHid)}.`}; }
+    if(action==='accept') return executeOffer(o, o.fee);
+  }
+  if(isBuyer){
+    if(action==='withdraw'){ o.status='withdrawn'; sayTo(o.toHid, `Offer withdrawn: ${p.last}`, `<p>${mgrName(o.fromHid)} (${bName}) has withdrawn the offer: ${offerLabel(o)}.</p>`, {from:bName, offer:o.id, pid:p.id}); return {ok:true, msg:'Offer withdrawn.'}; }
+    if(action==='accept' && o.status==='countered') return executeOffer(o, o.counterFee);
+  }
+  return {ok:false, msg:'That action is not available for this offer.'};
+}
+function executeOffer(o, fee){
+  const p=P(o.pid); const buyer=club(o.fromClub), seller=club(o.toClub); const nm=`${p.first} ${p.last}`;
+  const fail=(msg)=>{ o.status='failed'; o.failMsg=msg; notifyBoth(o, `Deal collapsed: ${p.last}`, `<p>The deal for ${nm} (${buyer.name} from ${seller.name}) has collapsed: ${msg}</p>`); return {ok:false, msg}; };
+  if(!windowOpen()){ o.status='expired'; o.failMsg='The transfer window is closed.'; notifyBoth(o, `Deal off: ${p.last}`, `<p>The deal for ${nm} could not go through: the transfer window is closed.</p>`); return {ok:false, msg:'The transfer window is closed.'}; }
+  const bf=withHuman(o.fromHid, ()=>({tb:G.fin.transferBudget, room:G.fin.wageBudget-wageBill(me())}));
+  if(fee>bf.tb) return fail(`${buyer.name} cannot afford ${fmtMoney(fee)} (transfer budget ${fmtMoney(bf.tb)}).`);
+  if(o.kind==='loan'){ const w=p.wage*o.wagePct/100; if(w>bf.room) return fail(`${buyer.name} do not have room in their wage budget for his loan wages (${fmtMoney(Math.round(w))}/wk).`);
+    o.status='accepted'; completeTransfer(p.id, buyer.id, 0, 0, 0, o.wagePct); }
+  else { const wage=wageDemand(p,buyer); if(wage>bf.room) return fail(`${p.last} wants ${fmtMoney(wage)} a week and ${buyer.name} cannot fit that into their wage budget.`);
+    o.status='accepted'; o.fee=fee; completeTransfer(p.id, buyer.id, fee, wage, 3, 0); }
+  o.status='completed'; o.doneWeek=G.week;
+  const what=o.kind==='loan'? `joins ${buyer.name} on loan from ${seller.name} (${o.wagePct}% wages)` : `joins ${buyer.name} from ${seller.name} for ${fmtMoney(fee)}`;
+  sayTo(o.fromHid, `Signed: ${nm}`, `<p>Deal done: ${nm} ${what}. Personal terms were agreed${o.kind==='loan'?'':` at ${fmtMoney(p.wage)} a week on a 3-year contract`}.</p>`, {from:'Chief executive', offer:o.id, pid:p.id});
+  sayTo(o.toHid, `Sold: ${nm}`, `<p>Deal done: ${nm} ${what}.${o.kind==='loan'?'':` ${fmtMoney(fee)} has been paid to the club.`}</p>`, {from:'Chief executive', offer:o.id, pid:p.id});
+  feed(`${o.kind==='loan'?'Loan':'Transfer'} between managers: ${nm} ${what} (${mgrName(o.toHid)} to ${mgrName(o.fromHid)}).`, o.fromHid);
+  return {ok:true, msg:`${nm} ${what}.`};
+}
+function expireOffers(){ if(!G.offers) return; const now=offerWeekIdx(G.year,G.week);
+  for(const o of G.offers){ if(o.status!=='pending'&&o.status!=='countered') continue; const age = o.season===G.year? G.week-o.week : now-o.wk;
+    if(age>=2){ o.status='expired'; const p=P(o.pid); notifyBoth(o, `Offer expired${p?': '+p.last:''}`, `<p>The offer (${offerLabel(o)}) between ${clubName(o.fromClub)} and ${clubName(o.toClub)} has expired without a deal.</p>`); } } }
+function offersFor(hid){ hid=hid||G.persp; return (G.offers||[]).filter(o=>o.fromHid===hid||o.toHid===hid); }
 function searchPlayers(f){
   const out=[]; for(const id in G.players){ const p=G.players[id]; if(f.notClub && p.clubId===f.notClub) continue; if(f.club!=null && p.clubId!==f.club) continue;
     if(f.pos && p.pos!==f.pos) continue; if(f.maxAge && p.age>f.maxAge) continue; if(f.minAge && p.age<f.minAge) continue;
@@ -371,36 +498,41 @@ function scoutPos(pos,maxAge){ const cost=[12000,8000,5000][me().div]; if(G.scou
 
 // ---------- youth ----------
 function youthIntake(){
+  const hm=humanMap();
   for(const c of G.clubs){
-    const isU=c.id===G.userClubId; const n=isU? 3+Math.floor(c.youth/2)+R.i(0,1) : R.i(1,3);
+    const hid=hm[c.id], isU=!!hid; const n=isU? 3+Math.floor(c.youth/2)+R.i(0,1) : R.i(1,3);
     const base=[44,38,33][c.div]+c.youth*2.5; const got=[];
     for(let i=0;i<n;i++){ const p=D.makePlayer(R.pick(['GK','CB','CB','FB','DM','CM','CM','AM','W','W','ST','ST']), base+R.gauss(0,4), R.i(16,17)); p.pot=clamp(D.overall(p)+R.i(10,32)+c.youth*2,0,95); if(R.chance(0.04+c.youth*0.01)) p.pot=clamp(p.pot+R.i(8,14),0,96);
       p.wage=Math.round(D.wageFor(p)*0.5/10)*10; p.yrs=3; p.clubId=c.id; initStats(p); G.players[p.id]=p; c.squad.push(p.id); got.push(p); }
     Wd.assignNumbers(c,G.players);
-    if(isU){ got.forEach(p=>G.scouting.known[p.id]=100); say('Youth intake', `<p>This year's youth intake has joined the squad:</p><ul>${got.map(p=>`<li><a href="#" data-pid="${p.id}">${p.first} ${p.last}</a>, ${p.age}, ${p.pos}. Current ${D.overall(p)}, the youth coach rates his potential ${p.pot>=75?'<b>very highly</b>':p.pot>=65?'highly':p.pot>=55?'as decent':'as limited'}.</li>`).join('')}</ul><p>Release the ones you don't want from their player screen.</p>`,{from:'Head of youth'}); }
+    if(isU) withHuman(hid, ()=>{ got.forEach(p=>G.scouting.known[p.id]=100); say('Youth intake', `<p>This year's youth intake has joined the squad:</p><ul>${got.map(p=>`<li><a href="#" data-pid="${p.id}">${p.first} ${p.last}</a>, ${p.age}, ${p.pos}. Current ${D.overall(p)}, the youth coach rates his potential ${p.pot>=75?'<b>very highly</b>':p.pot>=65?'highly':p.pot>=55?'as decent':'as limited'}.</li>`).join('')}</ul><p>Release the ones you don't want from their player screen.</p>`,{from:'Head of youth'}); });
     else while(squad(c).length>30){ const w=squad(c).sort((a,b)=>D.overall(a)-D.overall(b))[0]; c.squad=c.squad.filter(x=>x!==w.id); w.clubId=null; G.free.push(w.id); }
   }
 }
 
 // ---------- board / sacking ----------
-function sack(){ G.sacked=true; const u=me();
-  const offers=R.shuffle(G.clubs.filter(c=>c.id!==u.id && c.rep<u.rep-5)).slice(0,3).map(c=>c.id);
-  G.jobOffers=offers;
+function sack(){ G.sacked=true; const u=me(); const hm=humanMap();
+  const offers=R.shuffle(G.clubs.filter(c=>c.id!==u.id && !hm[c.id] && c.rep<u.rep-5)).slice(0,3).map(c=>c.id);
+  G.jobOffers=offers; if(u.lineup) u.lineup=null;
+  if(G.offers) for(const o of G.offers) if((o.status==='pending'||o.status==='countered') && (o.fromHid===G.persp||o.toHid===G.persp)) o.status='withdrawn';
+  if(G.mp||humanIds().length>1) feed(`${G.manager.name} has been sacked by ${u.name}.`, G.persp);
   say('You have been sacked', `<p>The board of ${u.name} has decided to end your time as manager. Thank you for your efforts.</p><p>${offers.length?'A few clubs have been in touch about the job openings: see the Club screen.':''}</p>`,{from:'Chairman'}); save(); }
-function takeJob(cid){ const c=club(cid); G.userClubId=cid; G.sacked=false; G.manager.clubs.push(cid); G.jobOffers=null; c.lineup=Wd.pickLineup(c,G.players); c.duties=c.duties||new Array(11).fill('S');
+function takeJob(cid){ const c=club(cid); if(!c) return {ok:false, msg:'Unknown club.'}; const oh=humanOf(cid); if(oh && oh!==G.persp) return {ok:false, msg:`${c.name} already have a manager.`}; G.userClubId=cid; G.sacked=false; G.manager.clubs.push(cid); G.jobOffers=null; c.lineup=Wd.pickLineup(c,G.players); c.duties=c.duties||new Array(11).fill('S');
   const divClubs=G.clubs.filter(x=>x.div===c.div).map(x=>({c:x, s:Wd.clubStrength(x,G.players)})).sort((a,b)=>b.s-a.s); const rank=divClubs.findIndex(x=>x.c===c)+1;
   G.board={target:Math.min(14,rank+2), expectText:`Finish ${ordinal(Math.min(14,rank+2))} or better`, conf:55, predicted:rank, warned:false};
   G.fin.transferBudget=Math.round(c.balance*0.3/10000)*10000; G.fin.wageBudget=Math.round(wageBill(c)*1.08/100)*100; G.fin.inc={gate:0,tv:0,spons:0,prize:0,sales:0}; G.fin.exp={wages:0,fees:0,scout:0,facil:0}; G.fin.hist=[];
   for(const id of c.squad) G.scouting.known[id]=100;
-  say(`Welcome to ${c.name}`, `<p>You are the new manager of ${c.name}. The board wants: <b>${G.board.expectText}</b>.</p>`,{from:'Chairman'}); save(); }
+  say(`Welcome to ${c.name}`, `<p>You are the new manager of ${c.name}. The board wants: <b>${G.board.expectText}</b>.</p>`,{from:'Chairman'});
+  syncPersp(); if(G.mp||humanIds().length>1) feed(`${G.manager.name} takes over at ${c.name}.`, G.persp); save(); return {ok:true, msg:`Welcome to ${c.name}.`}; }
 
 // ---------- season end ----------
 function seasonEnd(){
-  const u=me(); const summary={season:G.year, tables:[], champions:[], promoted:[], relegated:[], cup:G.cup.winner||null, cupRunner:G.cup.runnerUp||null, awards:[], userPos:position(u.id), userDiv:u.div};
+  const u=me(); const hs=activeHumans(); const summary={season:G.year, tables:[], champions:[], promoted:[], relegated:[], cup:G.cup.winner||null, cupRunner:G.cup.runnerUp||null, awards:[], userPos:position(u.id), userDiv:u.div, humans:{}};
+  for(const hid of hs){ const cid=hv(hid,'userClubId'); summary.humans[hid]={name:mgrName(hid), club:cid, pos:position(cid), div:club(cid).div}; }
   const tabs=[0,1,2].map(d=>table(d));
   tabs.forEach((t,d)=>{ summary.tables.push(t.map(r=>({id:r.id,pts:r.pts,gd:r.gf-r.ga}))); summary.champions.push(t[0].id); });
   // prize money
-  tabs.forEach((t,d)=>t.forEach((r,i)=>{ const c=club(r.id); const prize=Math.round([3000000,900000,300000][d]*(1-i/20)); c.balance+=prize; if(c.id===u.id) G.fin.inc.prize+=prize; }));
+  tabs.forEach((t,d)=>t.forEach((r,i)=>{ const c=club(r.id); const prize=Math.round([3000000,900000,300000][d]*(1-i/20)); c.balance+=prize; const ph=humanOf(c.id); if(ph) withHuman(ph, ()=>{ G.fin.inc.prize+=prize; }); }));
   // awards
   for(let d=0;d<3;d++){ const ps=Object.values(G.players).filter(p=>p.clubId && club(p.clubId).div===d);
     const ts=ps.slice().sort((a,b)=>b.stats.goals-a.stats.goals)[0]; const pl=ps.filter(p=>p.stats.apps>=15).sort((a,b)=>b.stats.ratSum/b.stats.apps-a.stats.ratSum/a.stats.apps)[0];
@@ -408,15 +540,19 @@ function seasonEnd(){
     summary.awards.push({div:d, top:ts?{id:ts.id,name:ts.first+' '+ts.last,club:ts.clubId,goals:ts.stats.goals}:null, pots:pl?{id:pl.id,name:pl.first+' '+pl.last,club:pl.clubId,avg:+(pl.stats.ratSum/pl.stats.apps).toFixed(2)}:null, young:yg?{id:yg.id,name:yg.first+' '+yg.last,club:yg.clubId}:null}); }
   // promotion / relegation
   const moves=[]; for(let d=0;d<2;d++){ const down=tabs[d].slice(-2).map(r=>r.id), up=tabs[d+1].slice(0,2).map(r=>r.id); down.forEach(id=>moves.push([id,d+1])); up.forEach(id=>moves.push([id,d])); summary.relegated.push(down); summary.promoted.push(up); }
-  // board verdict
-  const pos=summary.userPos; const t=G.board.target; let verdict;
+  // board verdict, per human
+  for(const hid of hs) withHuman(hid, ()=>{
+  const u=me(); const pos=summary.humans[G.persp].pos; const t=G.board.target; let verdict;
   const champs = tabs[u.div][0].id===u.id; if(champs) G.manager.trophies.push(`${G.year}/${(G.year+1)%100} ${TR.World.DIV_NAMES[u.div]} champions`);
   const promoted = u.div>0 && tabs[u.div].slice(0,2).some(r=>r.id===u.id); const relegated = u.div<2 && tabs[u.div].slice(-2).some(r=>r.id===u.id);
   if(promoted) G.manager.trophies.push(`${G.year}/${(G.year+1)%100} Promoted from ${TR.World.DIV_NAMES[u.div]}`);
   if(pos<=t){ verdict=`The board is pleased: you finished ${ordinal(pos)} against a target of ${ordinal(t)}.`; G.board.conf=clamp(G.board.conf+15,0,100); }
   else { verdict=`The board is disappointed: you finished ${ordinal(pos)} against a target of ${ordinal(t)}.`; G.board.conf=clamp(G.board.conf-(pos-t)*4,0,100); }
   if(relegated) G.board.conf=clamp(G.board.conf-15,0,100);
-  summary.verdict=verdict; G.history.unshift(summary);
+  summary.humans[hid].verdict=verdict; summary.humans[hid].promoted=promoted; summary.humans[hid].relegated=relegated; summary.humans[hid].champions=champs;
+  feed(`${mgrName(hid)}: ${club(G.userClubId).name} finish ${ordinal(pos)} in the ${TR.World.DIV_NAMES[u.div]}${champs?' as champions':promoted?' and win promotion':relegated?' and are relegated':''}.`, hid);
+  });
+  summary.verdict=(summary.humans[G.persp]&&summary.humans[G.persp].verdict)||''; G.history.unshift(summary);
   for(const [id,d] of moves){ const c=club(id); c.div=d; }
   // reputation drift
   for(const c of G.clubs){ const tgt=[80,60,44][c.div]; const p=tabs.findIndex(tt=>tt.some(r=>r.id===c.id)); c.rep=clamp(Math.round(c.rep+(tgt-c.rep)*0.15+(p>=0? (8-tabs[p].findIndex(r=>r.id===c.id))*0.3:0)),20,98); }
@@ -431,24 +567,28 @@ function seasonEnd(){
     const ovr=D.overall(p);
     const retP = p.age>=38?1 : p.age>=35? 0.45 : p.age>=33? 0.15*(ovr<60?2:1) : 0;
     if(R.chance(retP)){ retired.push(p); continue; }
-    if(p.clubId){ p.yrs--; if(p.yrs<=0){ const c=club(p.clubId); if(c.id!==G.userClubId && R.chance(0.6) && p.age<33){ p.yrs=R.i(1,3); p.wage=D.wageFor(p); } else { left.push(p); } } }
+    if(p.clubId){ p.yrs--; if(p.yrs<=0){ const c=club(p.clubId); if(!humanOf(c.id) && R.chance(0.6) && p.age<33){ p.yrs=R.i(1,3); p.wage=D.wageFor(p); } else { left.push(p); } } }
     p.pot=Math.max(p.pot, ovr);
   }
-  for(const p of retired){ const c=club(p.clubId); if(c){ c.squad=c.squad.filter(x=>x!==p.id); if(c.lineup){ c.lineup.xi=c.lineup.xi.map(x=>x===p.id?null:x); c.lineup.bench=c.lineup.bench.filter(x=>x!==p.id);} } else G.free=G.free.filter(x=>x!==p.id); p.retired=true; delete G.players[p.id]; delete G.scouting.known[p.id]; }
-  for(const p of left){ const c=club(p.clubId); if(!c) continue; c.squad=c.squad.filter(x=>x!==p.id); if(c.lineup){ c.lineup.xi=c.lineup.xi.map(x=>x===p.id?null:x); c.lineup.bench=c.lineup.bench.filter(x=>x!==p.id);} p.clubId=null; p.yrs=0; G.free.push(p.id); }
-  const myRet=retired.filter(p=>p.wasMine), myLeft=left.filter(p=>p.clubId===null);
+  for(const p of retired){ const c=club(p.clubId); if(c){ c.squad=c.squad.filter(x=>x!==p.id); if(c.lineup){ c.lineup.xi=c.lineup.xi.map(x=>x===p.id?null:x); c.lineup.bench=c.lineup.bench.filter(x=>x!==p.id);} } else G.free=G.free.filter(x=>x!==p.id); p.retired=true; delete G.players[p.id]; for(const hid of humanIds()) withHuman(hid, ()=>{ delete G.scouting.known[p.id]; }); }
+  const leftBy={};
+  for(const p of left){ const c=club(p.clubId); if(!c) continue; (leftBy[c.id]=leftBy[c.id]||[]).push(p.first+' '+p.last); c.squad=c.squad.filter(x=>x!==p.id); if(c.lineup){ c.lineup.xi=c.lineup.xi.map(x=>x===p.id?null:x); c.lineup.bench=c.lineup.bench.filter(x=>x!==p.id);} p.clubId=null; p.yrs=0; G.free.push(p.id); }
   // free agent pool upkeep
   G.free=G.free.filter(id=>G.players[id]); while(G.free.length>140){ const id=G.free.shift(); delete G.players[id]; }
   for(let i=0;i<20;i++){ const p=D.makePlayer(R.pick(D.POSITIONS), R.r(35,60)); p.clubId=null; p.yrs=0; initStats(p); G.players[p.id]=p; G.free.push(p.id); }
   // AI clubs refill squads
-  for(const c of G.clubs){ if(c.id===G.userClubId) continue; let guard=0; while(squad(c).length<22 && guard++<10){ const need=aiNeed(c); const q=[48,40,34][c.div]+c.rep*0.12; const fa=G.free.map(id=>G.players[id]).filter(p=>p.pos===need.pos && D.overall(p)>=q-6).sort((a,b)=>D.overall(b)-D.overall(a))[0]; if(fa) completeTransfer(fa.id,c.id,0,D.wageFor(fa),R.i(1,3),0); else { const np=D.makePlayer(need.pos||'CM', q+R.gauss(0,3), R.i(18,24)); np.clubId=c.id; initStats(np); G.players[np.id]=np; c.squad.push(np.id); } } Wd.assignNumbers(c,G.players); c.tac.formation = R.chance(0.15)? R.pick(Object.keys(D.FORMATIONS)) : c.tac.formation; }
+  const hmE=humanMap();
+  for(const c of G.clubs){ if(hmE[c.id]) continue; let guard=0; while(squad(c).length<22 && guard++<10){ const need=aiNeed(c); const q=[48,40,34][c.div]+c.rep*0.12; const fa=G.free.map(id=>G.players[id]).filter(p=>p.pos===need.pos && D.overall(p)>=q-6).sort((a,b)=>D.overall(b)-D.overall(a))[0]; if(fa) completeTransfer(fa.id,c.id,0,D.wageFor(fa),R.i(1,3),0); else { const np=D.makePlayer(need.pos||'CM', q+R.gauss(0,3), R.i(18,24)); np.clubId=c.id; initStats(np); G.players[np.id]=np; c.squad.push(np.id); } } Wd.assignNumbers(c,G.players); c.tac.formation = R.chance(0.15)? R.pick(Object.keys(D.FORMATIONS)) : c.tac.formation; }
   // inbox summary
-  say(`Season ${G.year}/${(G.year+1)%100} review`, `<p>${verdict}</p><p><b>Champions:</b> ${summary.champions.map((id,d)=>`${TR.World.DIV_NAMES[d]}: ${club(id).name}`).join('; ')}.</p><p><b>Crown Cup:</b> ${summary.cup?club(summary.cup).name:'-'}.</p><p><b>Promoted:</b> ${summary.promoted.map(a=>a.map(id=>club(id).name).join(', ')).join(' | ')}<br><b>Relegated:</b> ${summary.relegated.map(a=>a.map(id=>club(id).name).join(', ')).join(' | ')}</p>${myLeft.length?`<p>Out of contract and gone: ${myLeft.map(p=>p.first+' '+p.last).join(', ')}.</p>`:''}${retired.length?`<p>${retired.length} players retired across the country.</p>`:''}`,{from:'Chairman'});
-  if(u.div!==summary.userDiv) say(u.div<summary.userDiv?'Promoted!':'Relegated', u.div<summary.userDiv? `<p>${u.name} will play in the ${TR.World.DIV_NAMES[u.div]} next season. Congratulations!</p>`:`<p>${u.name} drop to the ${TR.World.DIV_NAMES[u.div]}. The board expects an immediate response.</p>`,{from:'Chairman'});
+  for(const hid of hs) withHuman(hid, ()=>{ const u=me(); const sh=summary.humans[hid]; const verdict=sh.verdict; const myLeft=leftBy[sh.club]||[];
+  say(`Season ${G.year}/${(G.year+1)%100} review`, `<p>${verdict}</p><p><b>Champions:</b> ${summary.champions.map((id,d)=>`${TR.World.DIV_NAMES[d]}: ${club(id).name}`).join('; ')}.</p><p><b>Crown Cup:</b> ${summary.cup?club(summary.cup).name:'-'}.</p><p><b>Promoted:</b> ${summary.promoted.map(a=>a.map(id=>club(id).name).join(', ')).join(' | ')}<br><b>Relegated:</b> ${summary.relegated.map(a=>a.map(id=>club(id).name).join(', ')).join(' | ')}</p>${myLeft.length?`<p>Out of contract and gone: ${myLeft.join(', ')}.</p>`:''}${retired.length?`<p>${retired.length} players retired across the country.</p>`:''}`,{from:'Chairman'});
+  if(u.div!==sh.div) say(u.div<sh.div?'Promoted!':'Relegated', u.div<sh.div? `<p>${u.name} will play in the ${TR.World.DIV_NAMES[u.div]} next season. Congratulations!</p>`:`<p>${u.name} drop to the ${TR.World.DIV_NAMES[u.div]}. The board expects an immediate response.</p>`,{from:'Chairman'});
+  });
   G.year++;
   setupSeason(false);
+  for(const hid of hs) withHuman(hid, ()=>{
   say('New season', `<p>Welcome to the ${G.year}/${(G.year+1)%100} season. Board expectation: <b>${G.board.expectText}</b>. Transfer budget ${fmtMoney(G.fin.transferBudget)}, wage budget ${fmtMoney(G.fin.wageBudget)}/wk. The window is open until week 5.</p>`,{from:'Chairman'});
-  validateUserLineup(); autoFixLineup();
+  validateUserLineup(); autoFixLineup(); });
 }
 
 // ---------- finance helpers ----------
@@ -459,15 +599,65 @@ function moveBudget(toWages, amount){ // amount in transfer crowns
 function upgrade(kind){ const u=me(); const lvl=u[kind]; if(lvl>=5) return {ok:false,msg:'Already at the top level.'}; const cost=Math.round((kind==='facilities'?600000:400000)*Math.pow(1.8,lvl-1)); if(u.balance<cost+200000) return {ok:false,msg:`Costs ${fmtMoney(cost)}: the club can't afford it right now.`}; if(G.board.conf<45) return {ok:false,msg:'The board will not approve spending until results improve.'};
   u.balance-=cost; G.fin.exp.facil+=cost; G.fin.transferBudget=Math.max(0,G.fin.transferBudget-cost*0.5); u[kind]++; return {ok:true,msg:`${kind==='facilities'?'Training facilities':'Youth academy'} upgraded to level ${u[kind]} (cost ${fmtMoney(cost)}).`}; }
 
+// ---------- humans: join / leave / holiday ----------
+function newHumanRecord(hid, name, clubId){ return {hid, name:name||'The Gaffer', holiday:false, clubId, manager:{name:name||'The Gaffer', joined:G.year, rep:40, games:0, w:0,d:0,l:0, trophies:[], clubs:[clubId]},
+  fin:null, board:null, scouting:{known:{}, assign:[], budget:0, reports:[]}, inbox:[], shortlist:[], training:{focus:'balanced', intensity:2, indiv:{}}, sacked:false, jobOffers:null}; }
+// join (or take over) a club mid-save. Returns {ok, msg, restored}
+function addHuman(hid, name, clubId){
+  const c=club(clubId); if(!c) return {ok:false, msg:'Unknown club.'};
+  const owner=humanOf(clubId); if(owner && owner!==hid) return {ok:false, msg:`${c.name} are already managed by ${mgrName(owner)}.`};
+  if(G.humans[hid]){ if(!hv(hid,'sacked')) return {ok:false, msg:`${mgrName(hid)} is already managing ${clubName(hv(hid,'userClubId'))}.`};
+    return withHuman(hid, ()=>takeJob(clubId)); }
+  const old=G.retired&&G.retired[hid]; const rec=newHumanRecord(hid, name||(old&&old.name), clubId);
+  if(old){ rec.manager=old.manager; if(name) rec.manager.name=name; if(rec.manager.clubs[rec.manager.clubs.length-1]!==clubId) rec.manager.clubs.push(clubId); if(old.training) rec.training=old.training; if(old.inbox) rec.inbox=old.inbox; delete G.retired[hid]; }
+  G.humans[hid]=rec;
+  withHuman(hid, ()=>{ c.lineup=Wd.pickLineup(c,G.players); c.duties=c.duties||new Array(11).fill('S'); G.board=null; G.fin=null; setupHumanSeason(true); welcomeMsg(); });
+  feed(`${rec.name} takes charge of ${c.name}${old?' (back in the game)':''}.`, hid);
+  save(); return {ok:true, msg:`${rec.name} is the new manager of ${c.name}.`, restored:!!old};
+}
+// the club goes back to the AI; the manager record is kept in G.retired for a later addHuman with the same hid
+function removeHuman(hid){
+  if(!G.humans[hid]) return {ok:false, msg:'No such manager.'};
+  const others=humanIds().filter(h=>h!==hid); if(!others.length) return {ok:false, msg:'Cannot remove the last human manager.'};
+  if(G.persp===hid) setPerspective(others[0]);
+  const rec=G.humans[hid]; const cid=rec.clubId, c=club(cid);
+  if(G.offers) for(const o of G.offers) if((o.status==='pending'||o.status==='countered') && (o.fromHid===hid||o.toHid===hid)){ o.status='withdrawn'; const other=o.fromHid===hid? o.toHid : o.fromHid; const p=P(o.pid); sayTo(other, `Deal off${p?': '+p.last:''}`, `<p>${rec.name} has left the game, so the offer (${offerLabel(o)}) is off.</p>`, {from:'Chief executive', offer:o.id}); }
+  G.retired=G.retired||{}; G.retired[hid]={hid, name:rec.name, manager:rec.manager, training:rec.training, inbox:(rec.inbox||[]).slice(0,60), left:{season:G.year, week:G.week, clubId:cid}};
+  delete G.humans[hid];
+  if(c && !rec.sacked){ c.lineup=null; feed(`${rec.name} leaves ${c.name}; the club is back under caretaker (AI) control.`, hid); }
+  save(); return {ok:true, msg:`${rec.name} has left the game.`};
+}
+function setHoliday(hid, on){ if(!G.humans[hid]) return false; G.humans[hid].holiday=!!on; save(); return true; }
+
 // ---------- save ----------
-function save(){ if(!G) return; G.uid=TR.getUid(); try{ localStorage.setItem(KEY, JSON.stringify(G)); return true; }catch(e){ console.error('save failed', e); if(TR.UI&&TR.UI.toast) TR.UI.toast('Could not save to browser storage: export your save!'); return false; } }
-function load(){ const s=localStorage.getItem(KEY); if(!s) return null; G=JSON.parse(s); TR.setUid(Math.max(G.uid||0, TR.getUid())); return G; }
+// JSON of the whole state; the legacy top-level per-human fields are omitted (they live in G.humans[G.persp])
+function serialize(){ syncPersp(); G.uid=Math.max(G.uid||0, TR.getUid()); return JSON.stringify(G, function(k,v){ return (this===G && Object.prototype.hasOwnProperty.call(LEG,k))? undefined : v; }); }
+function save(){ if(!G) return; G.uid=TR.getUid(); syncPersp();
+  const hook=TR.Career&&TR.Career.saveHook; if(typeof hook==='function'){ try{ const r=hook(G); return r===undefined? true : r; }catch(e){ console.error('saveHook failed', e); return false; } }
+  try{ localStorage.setItem(KEY, serialize()); return true; }catch(e){ console.error('save failed', e); if(TR.UI&&TR.UI.toast) TR.UI.toast('Could not save to browser storage: export your save!'); return false; } }
+// make any v1/v2 object a valid v2 state (v1: no G.humans -> one human 'local')
+function normalize(g){
+  if(!g.humans || !Object.keys(g.humans).length){ const hid='local'; g.humans={[hid]:{hid, name:(g.manager&&g.manager.name)||'The Gaffer', holiday:false}}; for(const k in LEG) g.humans[hid][LEG[k]]=g[k]===undefined?null:g[k]; g.persp=hid; }
+  if(!g.persp || !g.humans[g.persp]) g.persp=Object.keys(g.humans)[0];
+  const h=g.humans[g.persp]; for(const k in LEG){ if(h[LEG[k]]===undefined) h[LEG[k]]=g[k]===undefined?null:g[k]; g[k]=h[LEG[k]]; }
+  for(const id in g.humans){ const r=g.humans[id]; r.hid=id; if(r.holiday==null) r.holiday=false; }
+  g.offers=g.offers||[]; g.feed=g.feed||[]; g.retired=g.retired||{}; if(g.mp==null) g.mp=false; if(g.pendingDay===undefined) g.pendingDay=null; g.v=2;
+  return g; }
+// load(): from localStorage; load(jsonString|object[, hid]): replace the whole state (optionally switch perspective)
+function load(src, hid){ let g;
+  if(src==null){ const s=localStorage.getItem(KEY); if(!s) return null; g=JSON.parse(s); }
+  else g = typeof src==='string'? JSON.parse(src) : src;
+  if(!g || !g.clubs || !g.players) throw new Error('bad save');
+  G=normalize(g); if(hid && G.humans[hid]) setPerspective(hid); TR.setUid(Math.max(G.uid||0, TR.getUid())); return G; }
 function hasSave(){ try{ return !!localStorage.getItem(KEY); }catch(e){ return false; } }
-function exportSave(){ save(); const blob=new Blob([JSON.stringify(G)],{type:'application/json'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`TouchlineRepublic_${me().short}_${G.year}_w${G.week}.json`; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();},500); }
-function importSave(text){ const g=JSON.parse(text); if(!g || !g.clubs || !g.players || !g.userClubId) throw new Error('bad save'); G=g; TR.setUid(Math.max(G.uid||0,TR.getUid())); save(); }
+function exportSave(){ save(); const blob=new Blob([serialize()],{type:'application/json'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=`TouchlineRepublic_${me().short}_${G.year}_w${G.week}.json`; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();},500); }
+function importSave(text){ const g=JSON.parse(text); if(!g || !g.clubs || !g.players || !(g.userClubId||g.humans)) throw new Error('bad save'); G=normalize(g); TR.setUid(Math.max(G.uid||0,TR.getUid())); save(); }
 function deleteSave(){ localStorage.removeItem(KEY); G=null; }
 
 TR.Career={ get G(){return G;}, newCareer, load, save, hasSave, exportSave, importSave, deleteSave, advance, finishUserMatch, applyResult, table, position, club, me, squad, wageBill, dateOf, fmtDate, windowOpen,
   nextUserFixture, validateUserLineup, autoFixLineup, lineupFor, aiTactics, makeBid, personalTerms, completeTransfer, loanRequest, signFree, renewContract, releasePlayer, answerBid, searchPlayers, knowledge, scout, scoutPos,
-  askingPrice, wageDemand, interested, moveBudget, upgrade, takeJob, ordinal, clubName, CUP_NAMES, CUP_WEEKS, LEAGUE_START, SEASON_WEEKS, FOCUS, scoutReport, seasonEnd, weekly, playSim, inXI };
+  askingPrice, wageDemand, interested, moveBudget, upgrade, takeJob, ordinal, clubName, CUP_NAMES, CUP_WEEKS, LEAGUE_START, SEASON_WEEKS, FOCUS, scoutReport, seasonEnd, weekly, playSim, inXI,
+  // multi-manager
+  setPerspective, withHuman, humanOf, humanClubIds, humanIds, activeHumans, freeClubs, human, addHuman, removeHuman, setHoliday, feed, serialize,
+  finishHumanMatch, simHumanMatch, dayComplete, respondOffer, offersFor, saveHook:null };
 })();
