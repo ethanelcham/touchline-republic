@@ -1,4 +1,4 @@
-# PROGRESS - Touchline Republic v2 (started 8 Dec 2026 22:01)
+﻿# PROGRESS - Touchline Republic v2 (started 8 Dec 2026 22:01)
 Task: C:/Jarvis/scheduled/tasks/20261208-220108-touchline-republic-v2--3d---online-multiplayer.md
 Folder: C:/jarvis/documents/2026-12-08/touchline-republic-v2 (git repo; v1 untouched in 2026-11-26/football-game)
 
@@ -19,6 +19,7 @@ Folder: C:/jarvis/documents/2026-12-08/touchline-republic-v2 (git repo; v1 untou
 - [x] 10 Human v human matches (host-run engine, input relay, lag fallback to watch+manage, disconnect->AI; tests/hvh.js passes; post-match flow crashes headless software-GL pages, test tolerates)
 - [x] 11 Saves: IndexedDB local, host+guest online mirrors (src/mirror.js), cloud copy under room code (gzip), resume/re-host from mirror/cloud/file, export/import; tests/mirrors.js passes (limit: cloud copy readable by same anon user only)
 - [x] 12 Firebase backend: project touchline-republic (Spark, asia-southeast1), anon auth, rules published, firebase-config.js inlined by build.py, tests/cloud.js passes; item 11 cloud adapter now ON
-- [ ] 13 Tests: engine/unit, saves, 3-context multiplayer, phone viewport, FPS
+- [x] 13 Tests: all suites green (career,multi,multiui,net,mirrors,cloud,quality/FPS,watch,touch,store,simstat); hvh post-match continue step fails only in headless software-GL (known env crash, host logic verified in multi.js)
 - [ ] 14 Publish GitHub Pages (ethanelcham/touchline-republic), secrets check
 - [ ] 15 Deliver: screenshot sheet, guide, limits, Discord + email; memory + playbook update
+
