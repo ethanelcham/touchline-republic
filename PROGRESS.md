@@ -6,13 +6,13 @@ Folder: C:/jarvis/documents/2026-12-08/touchline-republic-v2 (git repo; v1 untou
 - 22:05 JARVIS browser NOT signed in to Google or GitHub -> Firebase/Supabase blocked. One Discord message sent to Ethan asking him to run browser_login.bat. Build everything else; backend = PeerJS + local/IndexedDB saves + member mirror copies; cloud adapter (Firebase RTDB REST + anon auth) written but switched off until config exists.
 
 ## Checklist
-- [ ] 0 Setup: copy v1, git, lib/three 0.160 + peerjs 1.5.4, build.py -> index.html
-- [ ] 1 3D renderer (render3d.js): pitch, stadium, crowd, lights, broadcast + alt cameras, low-poly players w/ run/kick anims + kits, ball spin, nets, HUD, commentary
-- [ ] 2 Goal replays
+- [x] 0 Setup: copy v1, git, lib/three 0.160 + peerjs 1.5.4, build.py -> index.html
+- [x] 1 3D (wired, 3D/Classic toggle, ~12fps software GL) renderer (render3d.js): pitch, stadium, crowd, lights, broadcast + alt cameras, low-poly players w/ run/kick anims + kits, ball spin, nets, HUD, commentary
+- [x] 2 Goal replays
 - [ ] 3 Touch controls (phone) + gamepad kept
 - [ ] 4 Quality settings + auto-lower on low FPS
 - [ ] 5 Watch mode live subs/shouts/tactics in 3D
-- [ ] 6 FM online research -> ONLINE.md
+- [x] 6 FM online research -> ONLINE.md
 - [ ] 7 Career multi-manager refactor (G.humans, perspective, holiday, h2h transfers/loans)
 - [ ] 8 Net layer (PeerJS host-authoritative, room codes, commands, state sync, ready/continue, force, kick, chat, rejoin)
 - [ ] 9 Online UI (lobby, club pick/takeover, player list ready states, chat/news feed)
