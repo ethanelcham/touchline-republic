@@ -18,7 +18,7 @@ Folder: C:/jarvis/documents/2026-12-08/touchline-republic-v2 (git repo; v1 untou
 - [x] 9 Online UI (lobby, club pick/takeover, player list ready states, chat/news feed; host kick/ban/force/lock, rejoin banner, phone layout; tests/onlineui_e2e.js 3-context real PeerJS passes)
 - [ ] 10 Human v human matches (shared 3D match, input relay, fallback watch+manage)
 - [ ] 11 Saves (part 1 done: store.js IndexedDB/export/import, cloud.js adapter off, rules written; online mirrors remain): IndexedDB local, online mirrors, export/import, cloud adapter
-- [ ] 12 Firebase backend (blocked on Google sign-in)
+- [x] 12 Firebase backend: project touchline-republic (Spark, asia-southeast1), anon auth, rules published, firebase-config.js inlined by build.py, tests/cloud.js passes; item 11 cloud adapter now ON
 - [ ] 13 Tests: engine/unit, saves, 3-context multiplayer, phone viewport, FPS
 - [ ] 14 Publish GitHub Pages (ethanelcham/touchline-republic), secrets check
 - [ ] 15 Deliver: screenshot sheet, guide, limits, Discord + email; memory + playbook update
