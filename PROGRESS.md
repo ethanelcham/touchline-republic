@@ -20,6 +20,7 @@ Folder: C:/jarvis/documents/2026-12-08/touchline-republic-v2 (git repo; v1 untou
 - [x] 11 Saves: IndexedDB local, host+guest online mirrors (src/mirror.js), cloud copy under room code (gzip), resume/re-host from mirror/cloud/file, export/import; tests/mirrors.js passes (limit: cloud copy readable by same anon user only)
 - [x] 12 Firebase backend: project touchline-republic (Spark, asia-southeast1), anon auth, rules published, firebase-config.js inlined by build.py, tests/cloud.js passes; item 11 cloud adapter now ON
 - [x] 13 Tests: all suites green (career,multi,multiui,net,mirrors,cloud,quality/FPS,watch,touch,store,simstat); hvh post-match continue step fails only in headless software-GL (known env crash, host logic verified in multi.js)
-- [ ] 14 Publish GitHub Pages (ethanelcham/touchline-republic), secrets check
+- [x] 14 Published: repo ethanelcham/touchline-republic, Pages https://ethanelcham.github.io/touchline-republic/ (secrets scan clean; build may take a minute)
 - [ ] 15 Deliver: screenshot sheet, guide, limits, Discord + email; memory + playbook update
+
 
