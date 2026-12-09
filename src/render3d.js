@@ -335,21 +335,21 @@ function stop(){
 
 // ------------------------------------------------------------------ snapshot of engine state (also the network frame format)
 const ST={run:0,down:1,slide:2,stumble:3};
-function snap(M){
-  const b=M.ball; const ps=[];
+function snap(M, side){
+  const b=M.ball; const cc=M.ctl? M.ctl[side||0] : M; const ps=[];
   for(const t of M.teams) for(const mp of t.players){ if(mp.off) continue;
     let st=ST[mp.state]||0; if(mp.slot===0 && mp.diving>0) st=4; if(b.owner===mp && mp.slot===0) st=5;
     if(M.restart && M.restart.taker===mp && M.restart.type==='throw') st=6;
     ps.push([mp.p.id, t.side, mp.slot, +mp.x.toFixed(2), +mp.y.toFixed(2), +mp.face.toFixed(2), +hyp(mp.vx,mp.vy).toFixed(1), st, mp.slot===0? +(mp.diveH||0).toFixed(2) : 0, mp.injured?1:0, mp.yellow?1:0]); }
-  const cp=[-1,-1]; if(M.cp && M.user!=null) cp[M.user]=M.cp.p.id; if(M.cp2) cp[1-M.user]=M.cp2.p.id;
+  const cp=[-1,-1]; if(M.ctl){ for(let s=0;s<2;s++){ const q=M.ctl[s].cp; if(M.users[s] && q && !q.off) cp[s]=q.p.id; } } else { if(M.cp && M.user!=null) cp[M.user]=M.cp.p.id; if(M.cp2) cp[1-M.user]=M.cp2.p.id; }
   const last=M.comm.slice(-2).map(c=>[c.txt,c.imp]);
   return { s:M.state, t:+M.t.toFixed(3), h:M.half, clk:TR.Match.minuteStr(M), sc:[M.home.score,M.away.score], dir:[M.home.dir,M.away.dir],
     b:[+b.x.toFixed(2),+b.y.toFixed(2),+b.z.toFixed(2),+b.vx.toFixed(1),+b.vy.toFixed(1),+b.vz.toFixed(1), b.owner?b.owner.p.id:-1],
     p:ps, cp, k:[M.kickT||0, b.last?b.last.p.id:-1, b.kickType||''], tg: (b.target&&!b.owner)? [+b.target.x.toFixed(1),+b.target.y.toFixed(1)] : null,
     rs: M.restart? [M.restart.type, M.restart.side, M.restart.ready?1:0] : null,
     fl: M.flash? [M.flash.txt, M.flash.sub||'', M.flash.col, +M.flash.t.toFixed(2)] : null, cm:last,
-    pw: M.charging? +M.power.toFixed(2) : 0, gs: M.goalSide==null? -1 : M.goalSide,
-    en: M.cp? +M.cp.energy.toFixed(2) : 1 };
+    pw: cc.charging? +cc.power.toFixed(2) : 0, gs: M.goalSide==null? -1 : M.goalSide,
+    en: cc.cp? +cc.cp.energy.toFixed(2) : 1 };
 }
 function infoFrom(M, extra){
   const t=s=>({name:M.teams[s].name, short:M.teams[s].short, kit:M.teams[s].kit,
@@ -530,7 +530,7 @@ function camera(f, dt, replaying){
   const zl = (TR.Settings&&TR.Settings.zoom!=null)? TR.Settings.zoom : 1;
   let mode = replaying? 'replay' : C.mode;
   if(f.s==='goal' && !replaying && mode!=='tactical' && mode!=='end') mode='celebrate';
-  const userSide = f.cp[0]>=0? 0 : f.cp[1]>=0? 1 : 0;
+  const userSide = V.opts.mySide!=null? V.opts.mySide : f.cp[0]>=0? 0 : f.cp[1]>=0? 1 : 0;
   const attackDir = f.dir[userSide]||1;
   if(mode==='broadcast' || mode==='tele'){
     const tele = mode==='tele';
@@ -624,7 +624,7 @@ function hud(f, replaying){
   g.fillStyle='#fff'; g.beginPath(); g.arc(f.b[0]/105*rw, f.b[1]/68*rh, 2.3, 0, 6.283); g.fill();
 }
 
-TR.R3={ available, start, stop, render, snap, infoFrom, addPlayers, setCamera, cycleCamera, setQuality, setQualitySetting, autoSample, state:()=>S&&({q:S.q, auto:!!(V&&V.autoQ), aa:S.renderer.userAA, pr:S.renderer.getPixelRatio(), shadows:S.renderer.shadowMap.enabled, crowd:S.crowd.count, crowdN:S.crowdN, far:S.camera.far, geo:S.sphGeo, touch:isTouchDev(), cap:S.autoCap}), CAMS, QUALITY,
+TR.R3={ available, start, stop, render, snap, interpFrame, infoFrom, addPlayers, setCamera, cycleCamera, setQuality, setQualitySetting, autoSample, state:()=>S&&({q:S.q, auto:!!(V&&V.autoQ), aa:S.renderer.userAA, pr:S.renderer.getPixelRatio(), shadows:S.renderer.shadowMap.enabled, crowd:S.crowd.count, crowdN:S.crowdN, far:S.camera.far, geo:S.sphGeo, touch:isTouchDev(), cap:S.autoCap}), CAMS, QUALITY,
   get busy(){ return !!(V && V.replay && V.replay.on); }, get fps(){ return V? V.fps : 0; }, get quality(){ return S? S.q : null; },
   get active(){ return !!V; }, get _S(){ return S; }, skipReplay: endReplay, get camMode(){ return V? V.cam.mode : null; } };
 })();

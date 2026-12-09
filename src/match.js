@@ -25,6 +25,14 @@ function mkTeam(src, side){
   src.players.forEach((p,i)=> t.players.push(mkMP(p,t,i)));
   return t;
 }
+// multi-user support (human v human): M.users=[bool,bool] marks human-controlled sides, M.ctl[side] holds each side's control state
+// (cp, swCool, queued, ...). Single-user play keeps using M itself as the control state (C(M,side) === M) so nothing changes there.
+const isU=(M,s)=> M.users? !!M.users[s] : M.user===s;
+const anyU=M=> M.users? (M.users[0]||M.users[1]) : M.user!==null;
+const C=(M,s)=> M.ctl? M.ctl[s] : M;
+const inpOf=(inp,s)=> inp&&inp.by? inp.by[s] : inp;
+function mkCtl(){ return {cp:null, swCool:0, queued:null, power:0, charging:null, pendingSwitch:null, aimX:0, aimY:0}; }
+function multi(M, users){ M.users=users||[false,false]; M.ctl=[mkCtl(),mkCtl()]; M.mgd=[true,true]; M.user=null; return M; }
 const ax=(t,x)=> t.dir>0? x : PL-x;            // attack-frame x (0 = own goal line)
 const goalX=t=> t.dir>0? PL : 0;
 const ownGX=t=> t.dir>0? 0 : PL;
@@ -84,7 +92,7 @@ function setupRestart(M,type,side,x,y,extra){
   M.state = type==='kickoff'?'kickoff':'restart';
   b.x=x; b.y=y; b.z=0; b.vx=b.vy=b.vz=0; b.owner=null; b.shot=false; b.offRecv=null; b.target=null;
   M.restart = {type, side, x, y, t:0, taker:null, ready:false, extra:extra||{}}; M.dbg.rs[type]=(M.dbg.rs[type]||0)+1;
-  M.queued=null; M.charging=null; M.power=0;
+  for(const c of (M.ctl||[M])){ c.queued=null; c.charging=null; c.power=0; }
   if(M.gameSec>3300) for(const tt of M.teams){ if(M.gameSec-(tt.lastSubCheck||0)>480){ tt.lastSubCheck=M.gameSec; aiSubs(M,tt); } else if(tt.players.some(q=>q.injured&&!q.off)) aiSubs(M,tt); }
   // positions
   const atk = type!=='goalkick';
@@ -133,10 +141,10 @@ function setupRestart(M,type,side,x,y,extra){
   else if(type==='kickoff'){ taker.tx=x-back*0.6; taker.ty=y; const mate=active(t).filter(p=>p!==taker&&p.slot!==0).sort((a,b)=>hyp(a.tx-x,a.ty-y)-hyp(b.tx-x,b.ty-y))[0]; if(mate){ mate.tx=x-back*1.5; mate.ty=y+6; } }
   else { const gx=goalX(t); const d=hyp(gx-x,34-y)||1; taker.tx=x-(gx-x)/d*1.2; taker.ty=y-(34-y)/d*1.2; if(type==='corner'){ taker.tx = x + (x<1?-1:1)*0.8; taker.ty = y + (y<1?-0.8:0.8); } }
   M.restart.taker=taker;
-  if(M.user===side) setCP(M, taker);
+  if(isU(M,side)) setCP(M, taker, side);
   for(const mp of active(o)) mp.wall = mp.wall||false;
 }
-function setCP(M,mp){ if(!mp) return; M.cp=mp; }
+function setCP(M,mp,side){ if(!mp) return; C(M,side==null?mp.team.side:side).cp=mp; }
 
 function takeRestart(M, kind, dirx, diry, power){
   const rs=M.restart, b=M.ball, mp=rs.taker, t=mp.team;
@@ -161,7 +169,7 @@ function kick(M, mp, vx, vy, vz, type){
   b.kickType=type;
 }
 function errAng(M, mp, attr, base){ const pres = pressure(M,mp); const e = base * (1.25 - at(mp,attr)/100) * (1 + pres*0.8) * (isAI(M,mp)? M.diff.err : M.diff.uerr); return R.gauss(0, e); }
-function isAI(M,mp){ return M.user===null || mp.team.side!==M.user; }
+function isAI(M,mp){ return !isU(M,mp.team.side); }
 function pressure(M,mp){ const o=opp(M,mp.team); let m=99; for(const q of active(o)){ const d=hyp(q.x-mp.x,q.y-mp.y); if(d<m) m=d; } return clamp(1-(m-0.8)/3.5,0,1); }
 function rot(x,y,a){ const c=Math.cos(a),s=Math.sin(a); return [x*c-y*s, x*s+y*c]; }
 const FRIC=0.55, CDEC=1.2;
@@ -175,7 +183,7 @@ function passTo(M, mp, recv, type){
   const b=M.ball; const d=hyp(recv.x-b.x, recv.y-b.y);
   let v=passSpeedFor(d); const tt=d/(v*0.8); let tx=recv.x+recv.vx*tt*0.85, ty=recv.y+recv.vy*tt*0.85;
   const dd=hyp(tx-b.x,ty-b.y)||1; v=passSpeedFor(dd);
-  let ux=(tx-b.x)/dd, uy=(ty-b.y)/dd; [ux,uy]=rot(ux,uy, errAng(M,mp,'pas',0.09) + (mp.team.side===M.user? 0 : 0));
+  let ux=(tx-b.x)/dd, uy=(ty-b.y)/dd; [ux,uy]=rot(ux,uy, errAng(M,mp,'pas',0.09) + 0);
   v *= 1 + R.gauss(0, 0.05*(1.3-at(mp,'pas')/100));
   if(type==='throw') v=Math.min(v,16);
   markOffside(M, mp, recv);
@@ -183,7 +191,7 @@ function passTo(M, mp, recv, type){
   b.target={x:tx,y:ty,recv}; b.passer=mp; b.passT=0;
   mp.ms.passes++; mp.team.stats.passes++;
   recv.wait=dd/(v*0.7)+0.6;
-  if(M.user===mp.team.side) M.pendingSwitch = recv;
+  if(isU(M,mp.team.side)) C(M,mp.team.side).pendingSwitch = recv;
 }
 function throughTo(M, mp, recv){
   const b=M.ball, t=mp.team; const gx=goalX(t);
@@ -199,7 +207,7 @@ function throughTo(M, mp, recv){
   markOffside(M, mp, recv);
   kick(M, mp, ux*v, uy*v, 0, 'through'); b.target={x:tx,y:ty,recv}; b.passer=mp; b.passT=0;
   recv.run=2.0; recv.runTx=tx; recv.runTy=ty; recv.wait=1.6; mp.ms.passes++; mp.team.stats.passes++;
-  if(M.user===mp.team.side) M.pendingSwitch = recv;
+  if(isU(M,mp.team.side)) C(M,mp.team.side).pendingSwitch = recv;
 }
 function lobTo(M, mp, tx, ty, recv){
   const b=M.ball; let d=hyp(tx-b.x,ty-b.y)||1;
@@ -209,7 +217,7 @@ function lobTo(M, mp, tx, ty, recv){
   const pe = 1 + R.gauss(0, 0.06*(1.3-at(mp,'pas')/100));
   if(recv) markOffside(M, mp, recv); else b.offRecv=null;
   kick(M, mp, ux*vh*pe, uy*vh*pe, vz*pe, 'lob'); b.target={x:tx,y:ty,recv}; b.passer=mp; b.passT=0;
-  mp.ms.passes++; mp.team.stats.passes++; if(recv){ recv.wait=T+0.8; if(M.user===mp.team.side) M.pendingSwitch=recv; }
+  mp.ms.passes++; mp.team.stats.passes++; if(recv){ recv.wait=T+0.8; if(isU(M,mp.team.side)) C(M,mp.team.side).pendingSwitch=recv; }
 }
 function passDir(M, mp, dx, dy){ const d=hyp(dx,dy)||1; kick(M,mp,dx/d*14,dy/d*14,0,'pass'); M.ball.offRecv=null; mp.ms.passes++; mp.team.stats.passes++; }
 
@@ -297,7 +305,7 @@ function chooseChasers(M){
   }
   const pt = b.lastTeam ? b.lastTeam.side : 0;
   res[pt]=best[pt];
-  const ot=1-pt; const react = (M.user===ot? 0.1 : 0.12+M.diff.react*0.5);
+  const ot=1-pt; const react = (isU(M,ot)? 0.1 : 0.12+M.diff.react*0.5);
   if(M.t-(M.kickT||0) < react) res[ot]=M.prevChasers?M.prevChasers[ot]:null;
   else if(!b.target || bt[ot] < bt[pt]+0.45) res[ot]=best[ot];
   return res;
@@ -317,7 +325,7 @@ function aiTeam(M, t, dt, chasers){
     pressers = ds.slice(0,n);
   }
   for(const mp of active(t)){
-    if(M.user===t.side && mp===M.cp) continue;
+    if(isU(M,t.side) && mp===C(M,t.side).cp) continue;
     if(mp.state==='down'||mp.state==='slide') continue;
     if(mp.slot===0){ aiKeeper(M,mp,dt); continue; }
     if(carrier===mp){ aiCarrier(M,mp,dt); continue; }
@@ -358,7 +366,7 @@ function aiTeam(M, t, dt, chasers){
 function aiTackle(M, mp, carrier, dt){
   mp.tackCool-=dt; if(mp.tackCool>0) return;
   const d=hyp(carrier.x-mp.x, carrier.y-mp.y);
-  if(d<1.5){ mp.tackCool = 0.55 + R.r(0,0.5) + (M.user!==null && carrier.team.side===M.user ? M.diff.react : 0.2); standTackle(M, mp, carrier); }
+  if(d<1.5){ mp.tackCool = 0.55 + R.r(0,0.5) + (isU(M,carrier.team.side) ? M.diff.react : 0.2); standTackle(M, mp, carrier); }
   else if(d<3.2 && R.chance(0.04) && ax(mp.team, carrier.x) < 40){ mp.tackCool=1.5; slide(M, mp, Math.atan2(carrier.y+carrier.vy*0.3-mp.y, carrier.x+carrier.vx*0.3-mp.x)); }
 }
 function standTackle(M, mp, carrier){
@@ -421,7 +429,7 @@ function card(M, mp, col){
   else { mp.ms.red++; t.stats.red++; say(M, `RED CARD! ${mp.p.last} is off!`, 2); sendOff(M,mp); }
   M.flash={txt: col==='yellow'&&mp.yellow<2? 'YELLOW CARD':'RED CARD', col: col==='yellow'&&mp.yellow<2?'#ffd02a':'#e8322f', t:2, sub:mp.p.first+' '+mp.p.last};
 }
-function sendOff(M,mp){ mp.off=true; mp.ms.red=1; addEvent(M,{type:'red',team:mp.team.side,pid:mp.p.id,name:mp.p.last}); mp.x=-50; mp.team.gone.push(mp); if(M.cp===mp) M.cp=nearestTo(M, mp.team, M.ball.x, M.ball.y, null); if(M.ball.owner===mp) M.ball.owner=null; }
+function sendOff(M,mp){ mp.off=true; mp.ms.red=1; addEvent(M,{type:'red',team:mp.team.side,pid:mp.p.id,name:mp.p.last}); mp.x=-50; mp.team.gone.push(mp); for(const c of (M.ctl||[M])) if(c.cp===mp) c.cp=nearestTo(M, mp.team, M.ball.x, M.ball.y, null); if(M.ball.owner===mp) M.ball.owner=null; }
 function nearestTo(M,t,x,y,ex){ let b=null,bd=1e9; for(const q of active(t)){ if(q===ex||q.slot===0) continue; const d=hyp(q.x-x,q.y-y); if(d<bd){bd=d;b=q;} } return b; }
 
 function shotQuality(M, mp){
@@ -518,24 +526,24 @@ function aiKeeper(M, mp, dt){
 }
 
 // ---------------- user control ----------------
-function userControl(M, dt, inp){
-  const t=M.teams[M.user], b=M.ball; let cp=M.cp;
-  if(!cp || cp.off){ cp=M.cp=nearestTo(M,t,b.x,b.y,null); }
+function userControl(M, dt, inp0, side){
+  const t=M.teams[side], b=M.ball, c=C(M,side), inp=inpOf(inp0,side); let cp=c.cp;
+  if(!cp || cp.off){ cp=c.cp=nearestTo(M,t,b.x,b.y,null); }
   if(!cp) return;
   const S=inp.s; const ix=inp.ax, iy=inp.ay; const im=hyp(ix,iy);
-  M.swCool-=dt;
+  c.swCool-=dt;
   // auto switch to carrier / pass receiver
-  if(b.owner && b.owner.team===t && b.owner!==cp && b.owner.slot!==0) { cp=M.cp=b.owner; M.swCool=0.4; }
-  if(M.pendingSwitch && b.owner===null){ cp=M.cp=M.pendingSwitch; M.pendingSwitch=null; M.swCool=0.6; }
+  if(b.owner && b.owner.team===t && b.owner!==cp && b.owner.slot!==0) { cp=c.cp=b.owner; c.swCool=0.4; }
+  if(c.pendingSwitch && b.owner===null){ cp=c.cp=c.pendingSwitch; c.pendingSwitch=null; c.swCool=0.6; }
   if(!b.owner || b.owner.team!==t){
-    if(M.autoSwitch && M.swCool<=0){ const ch=M._chasers&&M._chasers[t.side]; let best=ch;
+    if(M.autoSwitch && c.swCool<=0){ const ch=M._chasers&&M._chasers[t.side]; let best=ch;
       if(b.owner){ best=nearestTo(M,t,b.owner.x,b.owner.y,null); }
-      if(best && best!==cp && best.slot!==0){ const dc=hyp(cp.x-b.x,cp.y-b.y), db=hyp(best.x-b.x,best.y-b.y); if(dc-db>7){ cp=M.cp=best; M.swCool=1.0; } } }
+      if(best && best!==cp && best.slot!==0){ const dc=hyp(cp.x-b.x,cp.y-b.y), db=hyp(best.x-b.x,best.y-b.y); if(dc-db>7){ cp=c.cp=best; c.swCool=1.0; } } }
     if(S.pass.pressed && !(b.target&&b.target.recv===cp) && !(b.owner===null && hyp(b.x-cp.x,b.y-cp.y)<3)){ // switch
       const cands=active(t).filter(q=>q!==cp&&q.slot!==0).sort((a,c)=>{ const da=hyp(a.x-b.x,a.y-b.y)+ (ax(t,a.x)>ax(t,b.x)?6:0), dc=hyp(c.x-b.x,c.y-b.y)+(ax(t,c.x)>ax(t,b.x)?6:0); return da-dc; });
-      if(cands[0]){ cp=M.cp=cands[0]; M.swCool=1.2; } S.pass.pressed=false;
+      if(cands[0]){ cp=c.cp=cands[0]; c.swCool=1.2; } S.pass.pressed=false;
     }
-    if(S.sw.pressed){ const cands=active(t).filter(q=>q!==cp&&q.slot!==0).sort((a,c)=>hyp(a.x-b.x,a.y-b.y)-hyp(c.x-b.x,c.y-b.y)); if(cands[0]){ cp=M.cp=cands[0]; M.swCool=1.2; } }
+    if(S.sw.pressed){ const cands=active(t).filter(q=>q!==cp&&q.slot!==0).sort((a,c)=>hyp(a.x-b.x,a.y-b.y)-hyp(c.x-b.x,c.y-b.y)); if(cands[0]){ cp=c.cp=cands[0]; c.swCool=1.2; } }
   }
   if(cp.state==='slide'||cp.state==='down'||cp.state==='stumble') return;
   const has = b.owner===cp;
@@ -550,8 +558,8 @@ function userControl(M, dt, inp){
   // ---- with ball ----
   const dirx = im>0.1? ix : Math.cos(cp.face), diry = im>0.1? iy : Math.sin(cp.face);
   if(has){
-    if(S.shoot.down){ M.charging='shoot'; M.power=Math.min(1,S.shoot.held/0.9); }
-    if(S.shoot.released && M.charging==='shoot'){ face(cp, goalX(t), 34); shootBall(M, cp, clamp(S.shoot.relHeld/0.9,0.3,1), aimLateral(t, ix, iy), false); M.charging=null; M.power=0; return; }
+    if(S.shoot.down){ c.charging='shoot'; c.power=Math.min(1,S.shoot.held/0.9); }
+    if(S.shoot.released && c.charging==='shoot'){ face(cp, goalX(t), 34); shootBall(M, cp, clamp(S.shoot.relHeld/0.9,0.3,1), aimLateral(t, ix, iy), false); c.charging=null; c.power=0; return; }
     if(S.pass.pressed){ const tg=pickPassTarget(M,cp,dirx,diry,'pass',40); if(tg) passTo(M,cp,tg,'pass'); else passDir(M,cp,dirx,diry); return; }
     if(S.through.pressed){ const tg=pickPassTarget(M,cp,dirx,diry,'through',50); if(tg) throughTo(M,cp,tg); else { const d=hyp(dirx,diry)||1; kick(M,cp,dirx/d*18,diry/d*18,0,'through'); M.ball.offRecv=null; } return; }
     if(S.lob.pressed){ const inBoxW = ax(t,cp.x)>PL-30 && (cp.y<BOXY1+4||cp.y>BOXY2-4);
@@ -560,12 +568,12 @@ function userControl(M, dt, inp){
     if(S.skill.pressed){ doSkill(M,cp, (iy*t.dir>0||(im<0.1&&R.chance(.5)))?1:-1); }
   } else {
     // queue first-time actions when ball arriving
-    if(S.pass.pressed && b.target && b.target.recv===cp) M.queued={k:'pass',t:0.9};
-    if(S.lob.pressed && !b.owner && hyp(b.x-cp.x,b.y-cp.y)<10) M.queued={k:'lob',t:0.9};
-    if(S.shoot.down){ M.charging='shoot'; M.power=Math.min(1,S.shoot.held/0.9); }
-    if(S.shoot.released){ M.charging=null; M.power=0;
+    if(S.pass.pressed && b.target && b.target.recv===cp) c.queued={k:'pass',t:0.9};
+    if(S.lob.pressed && !b.owner && hyp(b.x-cp.x,b.y-cp.y)<10) c.queued={k:'lob',t:0.9};
+    if(S.shoot.down){ c.charging='shoot'; c.power=Math.min(1,S.shoot.held/0.9); }
+    if(S.shoot.released){ c.charging=null; c.power=0;
       const free=!b.owner; const near=hyp(b.x-cp.x,b.y-cp.y);
-      if(free && near<9 && b.lastTeam===t) M.queued={k:'shoot',t:0.9,p:Math.min(1,S.shoot.relHeld/0.9)};
+      if(free && near<9 && b.lastTeam===t) c.queued={k:'shoot',t:0.9,p:Math.min(1,S.shoot.relHeld/0.9)};
       else if(b.owner && b.owner.team!==t){ const d=hyp(b.owner.x-cp.x,b.owner.y-cp.y); if(d<5) slide(M,cp,Math.atan2(b.owner.y+b.owner.vy*0.25-cp.y, b.owner.x+b.owner.vx*0.25-cp.x)); else if(im>0.1) slide(M,cp,Math.atan2(iy,ix)); }
       else if(free && near<4) slide(M,cp,Math.atan2(b.y-cp.y,b.x-cp.x));
     }
@@ -623,7 +631,7 @@ function touches(M, dt){
   if(c.kind==='gk'){
     if(b.shot && b.lastTeam!==t){ // save attempt
       let p = clamp(0.06 + at(mp,'gk')/120 + ((b.shotDist||16)-12)*0.022 - (sp-20)/35 , 0.1, 0.93);
-      if(M.user!==null && t.side!==M.user) p = clamp(p + (M.diffLv-1)*0.06, 0.05,0.97);
+      if(anyU(M) && !isU(M,t.side)) p = clamp(p + (M.diffLv-1)*0.06, 0.05,0.97);
       if(R.chance(p)){ mp.ms.saves++; t.stats.saves++; const shooter=b.shotBy; if(shooter){ shooter.ms.onT++; shooter.team.stats.onT++; }
         if(sp<21 && R.chance(0.35+at(mp,'gk')/250)){ catchBall(M,mp); say(M, R.pick([`Saved and held by ${mp.p.last}.`,`${mp.p.last} gathers comfortably.`]),1); }
         else { // parry
@@ -653,8 +661,8 @@ function touches(M, dt){
   b.owner=mp; b.vx=b.vy=b.vz=0; b.z=0; b.shot=false; b.target=null; b.passer=null; b.last=mp; b.lastTeam=t; M.lastPossTeam=t.side; mp.wait=0; mp.run=0;
   mp.firstTouch = 0.12 + (1-at(mp,'dri')/100)*0.25; mp.decT = isAI(M,mp)? M.diff.react*0.6 + 0.1 : 0;
   // queued first-time action
-  if(M.user===t.side && M.queued && M.queued.t>0){ const q=M.queued; M.queued=null; M.cp=mp;
-    const ix=TR.Input.ax, iy=TR.Input.ay; const dirx= hyp(ix,iy)>0.1?ix:Math.cos(mp.face), diry=hyp(ix,iy)>0.1?iy:Math.sin(mp.face);
+  if(isU(M,t.side) && C(M,t.side).queued && C(M,t.side).queued.t>0){ const cc=C(M,t.side), q=cc.queued; cc.queued=null; cc.cp=mp; const ii=inpOf(M._inp||TR.Input,t.side)||TR.Input;
+    const ix=ii.ax, iy=ii.ay; const dirx= hyp(ix,iy)>0.1?ix:Math.cos(mp.face), diry=hyp(ix,iy)>0.1?iy:Math.sin(mp.face);
     if(q.k==='shoot') shootBall(M,mp,q.p||0.7, aimLateral(t,ix,iy), false);
     else if(q.k==='pass'){ const tg=pickPassTarget(M,mp,dirx,diry,'pass',40); if(tg) passTo(M,mp,tg,'pass'); }
     else if(q.k==='lob'){ const tg=pickPassTarget(M,mp,dirx,diry,'lob',55); if(tg) lobTo(M,mp,tg.x,tg.y,tg); }
@@ -717,7 +725,7 @@ function makeSub(M, side, outMP, inPlayer){
   outMP.ms.mins = (M.gameSec-outMP.onAt)/60; outMP.subbedOff=true;
   t.gone.push(outMP); t.players[t.players.indexOf(outMP)]=np; t.subsLeft--;
   if(M.ball.owner===outMP) M.ball.owner=np;
-  if(M.cp===outMP) M.cp=np;
+  for(const c of (M.ctl||[M])) if(c.cp===outMP) c.cp=np;
   addEvent(M,{type:'sub',team:side,pid:inPlayer.id,out:outMP.p.id,name:inPlayer.last,oname:outMP.p.last});
   say(M, `Substitution ${t.name}: ${inPlayer.last} on for ${outMP.p.last}.`);
   return true;
@@ -743,7 +751,7 @@ function setShout(M, side, id){
 // manager changed tactics by hand: the shout (if any) is dropped and the manual values stand
 function dropShout(M, side){ const t=M.teams[side]; if(t.shout) t.shout=null; }
 function aiSubs(M, t){
-  if(M.user===t.side || M.managed===t.side || t.subsLeft<=0) return;
+  if(isU(M,t.side) || M.managed===t.side || (M.mgd&&M.mgd[t.side]) || t.subsLeft<=0) return;
   const min=M.gameSec/60;
   if(min<55 && !t.players.some(p=>p.injured&&!p.off)) return;
   for(const mp of active(t)){
@@ -781,7 +789,7 @@ function step(M, dt, inp){
   // play
   M._chasers = chooseChasers(M); M.prevChasers=M._chasers;
   const possT = b.owner? b.owner.team.side : M.lastPossTeam; M.possT[possT]+=dt;
-  if(M.user!==null) userControl(M,dt,inp);
+  M._inp=inp; if(M.users){ for(let sd=0;sd<2;sd++) if(M.users[sd]) userControl(M,dt,inp,sd); } else if(M.user!==null) userControl(M,dt,inp,M.user);
   for(const t of M.teams) aiTeam(M,t,dt,M._chasers);
   for(const t of M.teams) for(const mp of active(t)){ if(mp.state==='slide') slideUpdate(M,mp,dt); else integrate(mp,dt); }
   if(M.state!=='play') return;
@@ -789,7 +797,7 @@ function step(M, dt, inp){
   ballStep(M,dt);
   if(M.state!=='play') return;
   touches(M,dt);
-  if(M.queued){ M.queued.t-=dt; if(M.queued.t<=0) M.queued=null; }
+  for(const c of (M.ctl||[M])) if(c.queued){ c.queued.t-=dt; if(c.queued.t<=0) c.queued=null; }
   // crowd excitement
   if(M.sound && (Math.floor(M.t*4)!==Math.floor((M.t-dt)*4))){ const near = Math.min(...M.teams.map(t=>Math.abs(goalX(opp(M,t))-b.x))); TR.Audio.setCrowd(clamp(1-near/50,0,1)*0.7); }
   // stamina-based injury very rare
@@ -812,14 +820,14 @@ function restartStep(M, dt, inp){
   if(!rs.ready){ rs.ready=true; rs.readyT=0; if(rs.type==='kickoff' && M.sound) TR.Audio.whistle('short'); M.state = M.state==='kickoff'?'kickoff':'restart'; }
   rs.readyT+=dt;
   const taker=rs.taker, t=taker.team;
-  if(M.user===t.side){
-    M.cp=taker; const S=inp.s; const ix=inp.ax, iy=inp.ay; const im=hyp(ix,iy);
-    M.aimX=ix; M.aimY=iy;
+  if(isU(M,t.side)){
+    const cc=C(M,t.side), ii=inpOf(inp,t.side); cc.cp=taker; const S=ii.s; const ix=ii.ax, iy=ii.ay; const im=hyp(ix,iy);
+    cc.aimX=ix; cc.aimY=iy;
     if(rs.readyT<0.25) return;
     const dx = im>0.1? ix : (rs.type==='throw'? (52.5-b.x)/50 : t.dir), dy = im>0.1? iy : (rs.type==='throw'? (34-b.y)/34 : 0);
     if(rs.type==='penalty' || rs.type==='freekick'){
-      if(S.shoot.down){ M.charging='shoot'; M.power=Math.min(1,S.shoot.held/0.9); }
-      if(S.shoot.released){ M.charging=null; M.power=0; takeRestart(M,'shoot',dx, rs.type==='penalty'? (Math.abs(iy)>0.3?Math.sign(iy):0) : aimLateral(t,ix,iy), Math.min(1,S.shoot.relHeld/0.9)); return; }
+      if(S.shoot.down){ cc.charging='shoot'; cc.power=Math.min(1,S.shoot.held/0.9); }
+      if(S.shoot.released){ cc.charging=null; cc.power=0; takeRestart(M,'shoot',dx, rs.type==='penalty'? (Math.abs(iy)>0.3?Math.sign(iy):0) : aimLateral(t,ix,iy), Math.min(1,S.shoot.relHeld/0.9)); return; }
     }
     if(S.pass.pressed){ takeRestart(M,'pass',dx,dy); return; }
     if(S.through.pressed){ takeRestart(M,'through',dx,dy); return; }
@@ -873,5 +881,5 @@ function result(M){
   return res;
 }
 
-TR.Match = { SHOUTS, setShout, clearShout, dropShout, create, step, startSecondHalf, makeSub, result, minuteStr, active, slotOf, PL, PW, GY1, GY2, GH, DT, BOXD, BOXY1, BOXY2, at, ax, goalX, opp:(M,t)=>opp(M,t) };
+TR.Match = { multi, SHOUTS, setShout, clearShout, dropShout, create, step, startSecondHalf, makeSub, result, minuteStr, active, slotOf, PL, PW, GY1, GY2, GH, DT, BOXD, BOXY1, BOXY2, at, ax, goalX, opp:(M,t)=>opp(M,t) };
 })();

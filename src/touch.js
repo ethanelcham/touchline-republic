@@ -39,10 +39,10 @@ function hold(b,a){ const ids=new Set(); let t0=0;
   b.addEventListener('contextmenu',e=>e.preventDefault()); }
 function clearAll(){ const v=V(); v.x=v.y=0; for(const k in v) if(typeof v[k]==='boolean') v[k]=false; stickId=null; if(stick){ stick.classList.remove('on'); knob.style.transform=''; } if(root) root.querySelectorAll('.down').forEach(b=>b.classList.remove('down')); }
 function setShown(on){ if(on===shown) return; if(on&&!root) build(); shown=on; if(root) root.style.display=on?'block':'none'; if(!on) clearAll(); document.body.classList.toggle('touch-on',on); }
-function tick(){ const run=TR.MatchUI&&TR.MatchUI.running;
+function tick(){ const run=TR.MatchUI&&(TR.MatchUI.running||TR.MatchUI.hvRun);
   const on=!!(run && run.o && run.o.mode==='play' && !run.paused && !run.done && TR.Input.active && isTouch());
   setShown(on);
-  if(on){ const M=run.M, cp=M&&M.cp, o=M&&M.ball&&M.ball.owner; const c=(cp&&o&&o.team!==cp.team)?'def':'att';
+  if(on){ const M=run.M, cp=M&&M.cp, o=M&&M.ball&&M.ball.owner; const c=(run.def!=null? run.def : (cp&&o&&o.team!==cp.team))?'def':'att';
     if(c!==ctx){ ctx=c; for(const [n,a] of BTN) btns[a].textContent=LABEL[c][n]; root.classList.toggle('defending',c==='def'); } }
   setTimeout(tick, on?100:300); }
 window.addEventListener('blur',clearAll);

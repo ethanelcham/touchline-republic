@@ -130,6 +130,7 @@ Net.Host.prototype = {
       case 'rename': { const n=clampStr(m.name,24); if(n){ mem.name=n; try{ H.game.rename&&H.game.rename(mem.hid,n); }catch(e){} H.sendMeta(); H.markDirty(); H.emit('members'); } break; }
       case 'chat': { const txt=clampStr(m.text,300); if(txt) H.say(mem.hid,txt); break; }
       case 'resync': mem.needFull=true; H.markDirty(true); break;
+      case 'hv': H.emit('hv',{hid:mem.hid,m}); break;   // human v human match channel (online.js handles it)
       case 'bye': { if(m.release){ try{ H.game.release(mem.hid); }catch(e){} H.markDirty(); } if(m.forget){ delete H.members[mem.hid]; } mem.conn&&mem.conn.close(); H.emit('members'); H.sendMeta(); break; }
     } },
   _sweep(){ const H=this; const now=Date.now();
@@ -140,6 +141,8 @@ Net.Host.prototype = {
   exportMembers(){ return Object.values(this.members).filter(m=>!m.isHost).map(m=>({hid:m.hid,name:m.name,token:m.token})); },
   restoreMembers(list){ for(const m of (list||[])) if(m&&m.hid&&m.token&&!this.members[m.hid]) this.members[m.hid]={hid:m.hid,name:clampStr(m.name,24),token:m.token,conn:null,connected:false,discAt:Date.now(),joinedAt:Date.now()}; },
   membersList(){ return Object.values(this.members).map(m=>({ hid:m.hid, name:m.name, connected:!!m.connected, host:!!m.isHost, netAway:!!m.netAway })); },
+  sendTo(hid,msg){ const m=this.members[hid]; if(m&&m.conn&&m.conn.open){ try{ m.conn.send(msg); return true; }catch(e){} } return false; },
+  isConnected(hid){ const m=this.members[hid]; return !!(m&&(m.isHost||(m.conn&&m.conn.open))); },
   _each(f){ for(const m of Object.values(this.members)) if(m.conn&&m.conn.open) try{ f(m); }catch(e){} },
   sendMeta(){ const msg={t:'meta', room:this._roomInfo(), members:this.membersList()}; this._each(m=>m.conn.send(msg)); },
   say(hid,text){ const mem=this.members[hid]; const msg={ id:++this.nid, hid, from:mem?mem.name:'?', text, ts:Date.now() }; this.chat.push(msg); if(this.chat.length>120) this.chat.shift(); this._each(m=>m.conn.send({t:'chat', m:msg})); this.emit('chat',msg); return msg; },
@@ -196,6 +199,7 @@ Net.Client.prototype = {
       case 'ack': { const f=C.pending[m.id]; if(f){ delete C.pending[m.id]; f(m.res); } break; }
       case 'claimed': C.emit('claimed',m.res); break;
       case 'pong': C.rtt=Date.now()-m.ts; break;
+      case 'hv': C.emit('hv',m); break;
       case 'state': { let d; try{ d=await unpackFrame(m); }catch(e){ console.error('bad state frame',e); C.send({t:'resync'}); return; }
         if(d.full){ C.raw={}; } else if(d.seq!==C.seq && d.seq!==C.seq+1 && C.seq){ C.send({t:'resync'}); return; }
         Object.assign(C.raw,d.keys); if(d.drop) for(const k of d.drop) delete C.raw[k]; C.seq=d.seq; C.emit('state',{ raw:C.raw, seq:C.seq, full:d.full, keys:Object.keys(d.keys) }); break; }

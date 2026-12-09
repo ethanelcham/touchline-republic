@@ -186,5 +186,109 @@ function finish(res){
   R_.layer.style.display='none'; R_.layer.innerHTML=''; TR.Input.active=false; TR.Audio.stopCrowd(); RUN=null;
   if(R_.o.onDone) R_.o.onDone(res);
 }
-TR.MatchUI={start, CONTROLS_HTML, get running(){return RUN;}};
+// ================= human v human: the viewer =================
+// Both managers see the same 3D match through this viewer. The engine runs on the room host (online.js, "Hv"); the host streams
+// frames (TR.R3.snap format, ~12/s) which are interpolated here, plus a slow info message (stats, line-ups) for the Manage panel.
+// In Play mode this viewer also reads the keyboard/touch/gamepad and relays the input to the host.
+let HV=null;
+const HV_ACT=['pass','shoot','through','lob','skill','sw','sprint'], HV_DELAY=0.2;
+function hvCreate(o){ // headless engine for a human v human match (called on the room host)
+  const clash = TR.World.colDist(o.home.kit.home.shirt, o.away.kit.home.shirt) < 160;
+  const hs = matchSide(o.home, o.players, o.homeLU, 'home', o.homeTac, o.homeDuties);
+  const as = matchSide(o.away, o.players, o.awayLU, clash?'away':'home', o.awayTac, o.awayDuties);
+  if(TR.World.colDist(hs.kit.shirt, as.kit.shirt)<120) as.kit = Object.assign({}, as.kit, {shirt:'#f2f2f2', shorts:'#1b1b1b', socks:'#f2f2f2'});
+  const M=TR.Match.create({home:hs, away:as, userSide:null, difficulty:1, halfLen:o.halfLen||240, needWinner:o.needWinner, sound:false, onHalf:o.onHalf, onEnd:o.onEnd});
+  TR.Match.multi(M,[false,false]); M.autoSwitch=true; return M;
+}
+function hvStart(o){ // o:{fx, side, mode, info, mgr:[name,name], send(msg), onClose(end), resume}
+  hvStop(true); TR.Audio.resume();
+  const layer=document.getElementById('matchLayer'); layer.innerHTML=''; layer.style.display='block'; layer.classList.add('hv');
+  const ov=document.createElement('div'); ov.className='m-overlay'; ov.style.display='none'; const bar=document.createElement('div'); bar.className='m-topbar';
+  HV={ o, layer, ov, bar, side:o.side, mode:o.mode, inf:null, frames:[], rt:null, last:performance.now(), raf:0, rtt:0, rttN:0, slow:0, lag:0, done:false, end:null, tab:'main', sel:{out:null,inn:null}, pend:{p:0,r:0,rh:{}}, lastKey:'', lastSend:0, seenK:null, goal:false, crowdT:0, def:false, htShown:false, fr:null };
+  const use3d=(TR.Settings||{}).render3d!==false && TR.R3 && TR.R3.available();
+  HV.use3d = !!(use3d && TR.R3.start(layer, o.info, {mySide:o.side, noReplay:true}));
+  if(!HV.use3d){ const fb=document.createElement('div'); fb.className='hv-fallback'; fb.innerHTML='<div class="hv-fb-score"></div><div class="hv-fb-comm"></div><p class="muted">3D is not available in this browser, so the match is shown as a scoreboard. Everything else works.</p>'; layer.appendChild(fb); HV.fb=fb; }
+  layer.appendChild(ov); layer.appendChild(bar);
+  bar.innerHTML=`<span class="hv-chip" data-chip></span><button data-a="manage" class="mgr">Manage<span class="esc"> (Esc)</span></button>`;
+  bar.onclick=e=>{ const b=e.target.closest('button'); if(!b) return; if(b.dataset.a==='manage') hvMenu(HV.tab||'main'); b.blur(); };
+  ov.onclick=e=>{ if(e.target===ov) hvCloseMenu(); };
+  HV.raf=requestAnimationFrame(hvLoop);
+  HV.inT=setInterval(hvInput, 33); HV.pingT=setInterval(()=>hvSend({k:'ping', ts:performance.now()}), 1000);
+  hvChip();
+  if(o.mode==='play'){ TR.Input.active=true; if(!TR.Settings.seenControls){ TR.Settings.seenControls=true; TR.saveSettings&&TR.saveSettings(); hvMenu('controls'); } }
+  return HV;
+}
+function hvSend(msg){ const H=HV; if(!H) return; const m=Object.assign({fx:H.o.fx}, msg); if(H.lag>0) setTimeout(()=>{ if(HV===H) H.o.send(m); }, H.lag); else H.o.send(m); }
+function hvChip(){ const H=HV; if(!H) return; const c=H.bar.querySelector('[data-chip]'); if(!c) return; const me=H.o.mgr&&H.o.mgr[H.side]; const nm=H.mode==='play'?'PLAY':'WATCH + MANAGE';
+  c.textContent=`${nm}${H.rtt?` \u00b7 ${Math.round(H.rtt)} ms`:''}`; c.className='hv-chip'+(H.mode==='play'?' play':'')+(H.rtt>250?' bad':''); c.title=me?('You are managing '+(H.inf?H.inf.teams[H.side].name:'')):''; }
+function hvStop(silent){ const H=HV; if(!H) return; HV=null; cancelAnimationFrame(H.raf); clearInterval(H.inT); clearInterval(H.pingT);
+  if(H.use3d){ try{ TR.R3.stop(); }catch(e){} } H.layer.style.display='none'; H.layer.innerHTML=''; H.layer.classList.remove('hv'); TR.Input.active=false; TR.Audio.stopCrowd(); }
+function hvLoop(now){ const H=HV; if(!H) return; let dt=Math.min(0.1,(now-H.last)/1000); H.last=now;
+  const F=H.frames; if(F.length){ const lf=F[F.length-1]; if(H.rt==null) H.rt=lf.t-HV_DELAY; H.rt+=dt; const err=(lf.t-HV_DELAY)-H.rt; if(Math.abs(err)>0.6) H.rt=lf.t-HV_DELAY; else H.rt+=err*Math.min(1,dt*1.2);
+    const t=Math.min(H.rt,lf.t); while(F.length>3 && F[1].t<t-0.4) F.shift();
+    const fr = F.length>1? (TR.R3.interpFrame(F,t)||lf) : lf; H.fr=fr;
+    const ow=fr.b[6]; const q= ow>=0? fr.p.find(r=>r[0]===ow) : null; H.def = !!(q && q[1]!==H.side);
+    if(H.use3d){ try{ TR.R3.render(fr, dt); }catch(e){ console.error('3D render failed', e); } }
+    else if(H.fb){ H.fb.firstChild.textContent=`${H.o.info.teams[0].short} ${fr.sc[0]} - ${fr.sc[1]} ${H.o.info.teams[1].short}   ${fr.clk}`; H.fb.children[1].textContent=(fr.cm||[]).map(c=>c[0]).join('  ');  }
+    // sounds from the stream
+    if(fr.k && fr.k[0]!==H.seenK){ if(H.seenK!=null && fr.k[2]!=='tackle') TR.Audio.kick(Math.min(1,Math.hypot(fr.b[3],fr.b[4])/30)); H.seenK=fr.k[0]; }
+    if(fr.s==='goal'){ if(!H.goal){ H.goal=true; TR.Audio.roar(1); } } else H.goal=false;
+    H.crowdT-=dt; if(H.crowdT<=0){ H.crowdT=0.3; const nearG=Math.min(fr.b[0],105-fr.b[0]); TR.Audio.setCrowd(Math.max(0,Math.min(1,1-nearG/50))*0.7); }
+  }
+  H.raf=requestAnimationFrame(hvLoop); }
+// ---- input relay (Play mode)
+function hvInput(){ const H=HV; if(!H||H.mode!=='play'||H.done) return; const I=TR.Input; I.active=true; I.poll(0.033);
+  if(I.s.pause.pressed){ if(H.ov.style.display==='flex') hvCloseMenu(); else hvMenu(H.tab||'main'); }
+  const menu=H.ov.style.display==='flex'; let D=0;
+  HV_ACT.forEach((a,i)=>{ const s=I.s[a]; if(menu){ return; } if(s.down) D|=1<<i; if(s.pressed) H.pend.p|=1<<i; if(s.released){ H.pend.r|=1<<i; H.pend.rh[a]=+s.relHeld.toFixed(2); } });
+  const ax=menu?0:+I.ax.toFixed(2), ay=menu?0:+I.ay.toFixed(2); const key=ax+','+ay+','+D+','+H.pend.p+','+H.pend.r, now=performance.now();
+  if(key!==H.lastKey || now-H.lastSend>150){ hvSend({k:'in', ax, ay, d:D, p:H.pend.p, r:H.pend.r, rh:H.pend.rh}); H.pend={p:0,r:0,rh:{}}; H.lastKey=ax+','+ay+','+D+',0,0'; H.lastSend=now; } }
+function hvRecv(m){ const H=HV; if(!H||!m||m.fx!==H.o.fx) return;
+  if(m.k==='f'){ const F=H.frames; if(!F.length || m.f.t>=F[F.length-1].t) F.push(m.f); }
+  else if(m.k==='inf'){ H.inf=m.inf; hvChip(); if(H.done) return; const open=H.ov.style.display==='flex';
+    if(m.inf.st==='halftime'){ if(!H.htShown){ H.htShown=true; hvMenu('main'); } else if(open && (H.tab==='main'||(H.tab==='subs'&&!H.sel.out&&!H.sel.inn))) hvMenu(H.tab); }
+    else { if(H.htShown){ H.htShown=false; hvCloseMenu(); } if(open && H.tab==='main') hvMenu('main'); } }
+  else if(m.k==='pong'){ const r=performance.now()-m.ts; H.rtt=H.rtt? H.rtt*0.6+r*0.4 : r; hvChip();
+    if(H.mode==='play' && H.rtt>250){ if(++H.slow>=3){ H.slow=0; hvSend({k:'mode', mode:'watch', why:'lag'}); } } else H.slow=0; }
+  else if(m.k==='mode'){ H.mode=m.mode; hvChip(); TR.Input.active=false; H.pend={p:0,r:0,rh:{}}; if(m.text) TR.UI.toast(m.text); }
+  else if(m.k==='toast'){ TR.UI.toast(m.text); }
+  else if(m.k==='end'){ H.done=true; H.end=m; H.inf=m.inf; hvFull(); }
+}
+function hvLite(inf){ const T=inf.teams; return {home:{name:T[0].name, kit:{shirt:T[0].kit}, score:inf.sc[0], stats:T[0].stats}, away:{name:T[1].name, kit:{shirt:T[1].kit}, score:inf.sc[1], stats:T[1].stats}, possT:inf.possT, events:inf.ev, gameSec:inf.gs, half:inf.half}; }
+function hvCloseMenu(){ const H=HV; if(!H) return; H.ov.style.display='none'; }
+function hvMenu(tab){ const H=HV; if(!H) return; const inf=H.inf; const ov=H.ov; H.tab=tab; ov.style.display='flex';
+  if(!inf){ ov.innerHTML='<div class="m-panel"><p class="muted">Waiting for the match data...</p><div class="m-actions"><button data-a="close">Close</button></div></div>'; ov.querySelector('[data-a=close]').onclick=hvCloseMenu; return; }
+  const L=hvLite(inf), T=inf.teams[H.side], side=H.side; const ht=inf.st==='halftime';
+  const tabs=[['main','Match'],['subs','Substitutions'],['tactics','Tactics'],['shouts','Shouts'],['controls','Controls'],['settings','Settings']];
+  let body='';
+  if(tab==='main'){ body=header(L)+scorersHtml(L)+statsTable(L)+`<p class="muted">${inf.mode&&inf.mode[side]==='play'?'Play mode: you control the player nearest the ball for '+esc(T.name)+'. ':'Watch + manage: the match plays itself. '}You can still make substitutions, shout and change tactics. The match does not pause for either manager.</p>`+(ht?`<p class="hot">Half-time. ${inf.hr[side]?'Waiting for the other manager.':'Make your changes, then start the second half.'}</p>`:''); }
+  if(tab==='subs'){ const on=T.on.map(r=>`<tr data-out="${r[0]}" class="${H.sel.out===r[0]?'on':''}"><td>${r[1]}</td><td>${esc(r[2])}${r[5]?' <span class="inj">INJ</span>':''}${r[6]?' <span class="card"></span>':''}</td><td>${r[3]}</td><td><div class="bar"><i style="width:${r[4]}%;background:${r[4]>60?'#4fd17a':r[4]>40?'#ffcf3d':'#ff5a4d'}"></i></div></td></tr>`).join('');
+    const bn=T.bench.map(r=>`<tr data-in="${r[0]}" class="${H.sel.inn===r[0]?'on':''}"><td>${r[1]}</td><td>${esc(r[2])}</td><td>${r[3]}</td><td>${r[4]}%</td></tr>`).join('');
+    body=`<p class="muted">Subs left: <b>${T.subsLeft}</b>. Click a player on the pitch, then a bench player.</p><div class="two"><table class="grid sel"><tr><th>Pos</th><th>On pitch</th><th>Ovr</th><th>Energy</th></tr>${on}</table><table class="grid sel"><tr><th>Pos</th><th>Bench</th><th>Ovr</th><th>Fit</th></tr>${bn||'<tr><td colspan=4>No one left</td></tr>'}</table></div><div class="m-actions"><button data-sub="1" class="primary">Make substitution</button></div>`; }
+  if(tab==='tactics') body=tacticsHtml({tac:T.tac});
+  if(tab==='shouts'){ const sh=TR.Match.SHOUTS, cur=T.shout; body=`<p class="muted">Shouts change your team's approach straight away for 5 match minutes. ${cur?`<b class="hot">Active: ${sh[cur.id].name} (${cur.left} min left)</b> <button data-shout="">Cancel</button>`:'No shout active.'}</p><div class="shouts">${Object.keys(sh).map(k=>`<button data-shout="${k}" class="${cur&&cur.id===k?'on':''}"><b>${sh[k].name}</b><span>${sh[k].desc}</span></button>`).join('')}</div>`; }
+  if(tab==='controls') body=CONTROLS_HTML;
+  if(tab==='settings') body=`<div class="form-row"><label>Camera</label><select data-set="zoom"><option value=0>Close</option><option value=1>Normal</option><option value=2>Wide</option></select></div><div class="form-row"><label>Sound</label><select data-set="sound"><option value=1>On</option><option value=0>Off</option></select></div>`
+    +(H.use3d?`<div class="form-row"><label>3D graphics quality</label><select data-set="quality"><option value="auto">Auto</option><option value="low">Low</option><option value="mid">Medium</option><option value="high">High</option><option value="ultra">Ultra</option></select></div>`:'');
+  ov.innerHTML=`<div class="m-panel"><div class="m-tabs">${tabs.map(t=>`<button class="${t[0]===tab?'on':''}" data-tab="${t[0]}">${t[1]}</button>`).join('')}</div><div class="m-body">${body}</div>
+    <div class="m-actions">${ht&&!inf.hr[side]?`<button class="primary" data-a="second">Start second half</button>`:''}<button data-a="close" class="${ht&&!inf.hr[side]?'':'primary'}">Back to the match (Esc)</button></div></div>`;
+  ov.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>hvMenu(b.dataset.tab));
+  ov.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{ const a=b.dataset.a; if(a==='close') hvCloseMenu(); if(a==='second'){ hvSend({k:'ht'}); b.disabled=true; b.textContent='Waiting for the other manager...'; } });
+  if(tab==='subs'){ ov.querySelectorAll('[data-out]').forEach(r=>r.onclick=()=>{ ov.querySelectorAll('[data-out]').forEach(x=>x.classList.remove('on')); r.classList.add('on'); H.sel.out=+r.dataset.out; });
+    ov.querySelectorAll('[data-in]').forEach(r=>r.onclick=()=>{ ov.querySelectorAll('[data-in]').forEach(x=>x.classList.remove('on')); r.classList.add('on'); H.sel.inn=+r.dataset.in; });
+    ov.querySelector('[data-sub]').onclick=()=>{ if(H.sel.out==null||H.sel.inn==null) return; hvSend({k:'cmd', c:'sub', out:H.sel.out, inn:H.sel.inn}); H.sel={out:null,inn:null}; }; }
+  if(tab==='tactics') ov.querySelectorAll('[data-tac]').forEach(s=>s.onchange=()=>{ const k=s.dataset.tac; hvSend({k:'cmd', c:'tac', key:k, val:k==='formation'? s.value : +s.value}); });
+  if(tab==='shouts') ov.querySelectorAll('[data-shout]').forEach(b=>b.onclick=()=>hvSend({k:'cmd', c:'shout', id:b.dataset.shout}));
+  if(tab==='settings'){ const S=TR.Settings; ov.querySelector('[data-set=zoom]').value=S.zoom==null?1:S.zoom; ov.querySelector('[data-set=sound]').value=TR.Audio.on?1:0; const qs=ov.querySelector('[data-set=quality]'); if(qs) qs.value=S.quality||'auto';
+    ov.querySelectorAll('[data-set]').forEach(s=>s.onchange=()=>{ if(s.dataset.set==='quality'){ TR.R3.setQualitySetting(s.value); return; } const v=+s.value; if(s.dataset.set==='zoom'){ TR.Render.Rn.zoomLv=v; S.zoom=v; } if(s.dataset.set==='sound'){ S.sound=!!v; TR.Audio.setOn(!!v); } TR.saveSettings&&TR.saveSettings(); }); }
+}
+function hvFull(){ const H=HV; if(!H||!H.end) return; const e=H.end, inf=e.inf, L=hvLite(inf), ov=H.ov; ov.style.display='flex'; TR.Audio.stopCrowd();
+  const rows=s=>e.rt[s].map(r=>`<tr><td>${esc(r[0])}</td><td>${r[1]}</td><td><b>${r[2].toFixed(1)}</b></td><td>${r[3]?'&#9917;'.repeat(r[3]):''}${r[4]?' A'+r[4]:''}</td></tr>`).join('');
+  ov.innerHTML=`<div class="m-panel"><h2>Full time</h2>${header(L)}${e.res.pens?`<div class="pens">Penalties: ${e.res.pens.h} - ${e.res.pens.a}</div>`:''}${scorersHtml(L)}
+   <div class="two">${statsTable(L)}<div><h4>Player of the match: ${esc(e.motm||'')}</h4><div class="two"><table class="grid">${rows(0)}</table><table class="grid">${rows(1)}</table></div></div></div>
+   <div class="m-actions"><button class="primary" data-a="done">Continue</button></div></div>`;
+  ov.querySelector('[data-a=done]').onclick=()=>{ const o=H.o; hvStop(); if(o.onClose) o.onClose(e); }; }
+function hvLeave(){ const H=HV; if(!H) return; const o=H.o; hvStop(); if(o.onClose) o.onClose(null); }
+TR.MatchUI={start, CONTROLS_HTML, get running(){return RUN;}, hvCreate, hvStart, hvRecv, hvStop: hvLeave, hvSetLag(ms){ if(HV) HV.lag=ms; },
+  get hv(){ return HV; }, get hvRun(){ const H=HV; return H&&H.mode==='play'&&!H.done? {o:{mode:'play'}, paused:H.ov.style.display==='flex', done:H.done, def:H.def} : null; } };
 })();
