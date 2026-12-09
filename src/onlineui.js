@@ -60,7 +60,8 @@ function createPane(pane,m){
     try{ await O.createRoom({name, clubId:chosen, seed:+q(pane,'#crSeed').value||20261126, difficulty:+q(pane,'#crDiff').value, roomName:q(pane,'#crRoom').value.trim()||(name+"'s league")}); m.close(); UI.afterJoin(); }
     catch(e){ err.textContent=(e&&e.message)||'Could not create the room.'; go.disabled=false; go.textContent='Create room'; } };
 }
-UI.afterJoin=function(){ document.getElementById('title').style.display='none'; chatSeen=O.chatLog().length; feedSeen=(G().feed||[]).length; tab='clubs';
+UI.afterJoin=function(){ if(!G()){ const t0=Date.now(); const w=()=>{ if(G()||!O.net||Date.now()-t0>20000){ if(G()) UI.afterJoin(); return; } setTimeout(w,100); }; toast('Loading the league...'); setTimeout(w,100); return; }
+  document.getElementById('title').style.display='none'; chatSeen=O.chatLog().length; feedSeen=(G().feed||[]).length; tab='clubs';
   const g=G(); if(O.role==='host'&&!lastEntered){ tab='players'; UI.showLobby(); } else if(g&&g.humans[O.hid]){ UI.enterGame(); } else UI.showLobby(); };
 UI.rejoin=async function(){ const last=O.lastRoom(); if(!last||last.role!=='client') return; const el=document.getElementById('title'); toast('Rejoining room '+last.code+'...');
   try{ await O.joinRoom({code:last.code, name:last.name}); UI.afterJoin(); }catch(e){ O.forgetLast(); TR.UI.modal('<h2>Could not rejoin</h2><p>'+esc(e.message||'The room is not available.')+'</p>'); } };

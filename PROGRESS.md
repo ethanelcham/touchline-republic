@@ -15,7 +15,7 @@ Folder: C:/jarvis/documents/2026-12-08/touchline-republic-v2 (git repo; v1 untou
 - [x] 6 FM online research -> ONLINE.md
 - [x] 7 Career multi-manager refactor: humans{ready,away,isHost,joinedWeek}, canAdvance/tryAdvance/force, holiday N wks, h2h offers (expire at weekly), fixture.hvh, applyCommand, serializeCareer/loadCareer (state v3), Managers panel + offers inbox + Ready button; tests/multi.js + multiui.js pass, single-player identical to baseline
 - [x] 8 Net layer (PeerJS host-authoritative, room codes, commands, state sync, ready/continue, force, kick, chat, rejoin) (tests/net.js green; loopback close now notifies the closing side synchronously)
-- [ ] 9 Online UI (lobby, club pick/takeover, player list ready states, chat/news feed)
+- [x] 9 Online UI (lobby, club pick/takeover, player list ready states, chat/news feed; host kick/ban/force/lock, rejoin banner, phone layout; tests/onlineui_e2e.js 3-context real PeerJS passes)
 - [ ] 10 Human v human matches (shared 3D match, input relay, fallback watch+manage)
 - [ ] 11 Saves (part 1 done: store.js IndexedDB/export/import, cloud.js adapter off, rules written; online mirrors remain): IndexedDB local, online mirrors, export/import, cloud adapter
 - [ ] 12 Firebase backend (blocked on Google sign-in)

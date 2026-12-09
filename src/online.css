@@ -60,7 +60,9 @@
   .ol-code{font-size:26px;padding:3px 10px}
   .ol-title{flex-basis:100%;order:3} .ol-hbtns{margin-left:auto}
   .ol-wait{padding:7px 12px;font-size:12px}
-  .ol-body{padding:10px}
+  .ol-body{padding:10px} .ol-sec{padding:10px 8px}
+  .ol-clubs th:nth-child(3),.ol-clubs td:nth-child(3){display:none} .ol-clubs td,.ol-clubs th{padding-left:4px;padding-right:4px} .ol-clubs .small{padding:6px 8px;white-space:nowrap}
+  .ol-hbtns{width:100%;margin-left:0;justify-content:space-between;order:2} .ol-hbtns .primary{flex:1}
   .ol-mem{flex-wrap:wrap} .ol-acts{width:100%;justify-content:flex-end}
   .onbar{padding:5px 10px} .ob-msg{flex-basis:100%;order:5}
 }
