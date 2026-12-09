@@ -20,6 +20,8 @@ function title(){
     ${hasSave?'<button class="primary" data-a="continue">Continue career</button>':''}
     ${hasCareer?`<button ${hasSave?'':'class="primary"'} data-a="career">New career</button>`:''}
     <button ${hasCareer?'':'class="primary"'} data-a="quick">Quick match</button>
+    ${TR.Online&&TR.Online.role?`<button class="primary" data-a="room">Back to my room (${TR.Online.code})</button>`:''}
+    ${hasCareer&&TR.OnlineUI&&!(TR.Online&&TR.Online.role)?'<button data-a="online">Play online</button>':''}
     ${hasCareer&&TR.Store?'<button data-a="slots">Load game</button>':''}
     ${hasCareer?'<button data-a="import">Import save file</button>':''}
     <button data-a="controls">Controls</button>
@@ -31,6 +33,7 @@ function title(){
    <input type="file" id="impFile" accept=".json,.trsave" style="display:none"></div>`;
   el.onclick=e=>{ const b=e.target.closest('button'); if(!b) return; TR.Audio.resume(); TR.Audio.click(); const a=b.dataset.a;
     if(a==='quick') quickMatch(); if(a==='career') TR.CareerUI.newCareer(); if(a==='continue') TR.CareerUI.load();
+    if(a==='online') TR.OnlineUI.open(); if(a==='room') TR.OnlineUI.afterJoin();
     if(a==='slots') TR.Store.slotsModal('title', ()=>TR.CareerUI.load());
     if(a==='controls') modal('<h2>Controls</h2>'+TR.MatchUI.CONTROLS_HTML);
     if(a==='settings') settingsModal();

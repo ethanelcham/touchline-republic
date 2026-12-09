@@ -691,6 +691,9 @@ function applyCommand(hid, cmd){
       case 'scout': return cmd.pid!=null? scout(+cmd.pid) : scoutPos(String(cmd.pos), num(cmd.maxAge)||0);
       case 'shortlist': { const i=G.shortlist.indexOf(+cmd.pid); if(i>=0) G.shortlist.splice(i,1); else if(P(cmd.pid)) G.shortlist.push(+cmd.pid); return {ok:true}; }
       case 'takeJob': return takeJob(+cmd.clubId);
+      // a result played on a client's own screen: the host validates the fixture and applies it
+      case 'matchResult': { const f=fxById(cmd.fixture); if(!f||f.res) return {ok:false,msg:'That match has already been played.'}; if(f.h!==u.id&&f.a!==u.id) return {ok:false,msg:'Not your fixture.'};
+        const rs=cmd.res; if(!rs||typeof rs!=='object'||!Number.isFinite(+rs.hs)||!Number.isFinite(+rs.as)||!rs.ps||typeof rs.ps!=='object') return {ok:false,msg:'Bad match result.'}; return finishHumanMatch(f, rs); }
       case 'simMatch': { const f=fxById(cmd.fixture); if(!f||f.res) return {ok:false,msg:'Nothing to sim.'}; if(f.h!==u.id&&f.a!==u.id) return {ok:false,msg:'Not your fixture.'}; return simHumanMatch(f); }
       default: return {ok:false, msg:'Unknown command '+cmd.t};
     }

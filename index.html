@@ -124,6 +124,73 @@ table.grid td.n,table.grid th.n{text-align:right} .sel tr{cursor:pointer}
   .m-panel select{min-height:36px}
 }
 
+/* online.css : Play online dialog, lobby, in-game room bar */
+.mono{font-family:Consolas,"SFMono-Regular",Menlo,monospace}
+.ol-note{background:#10222a;border:1px solid #1d4a45;border-radius:6px;padding:8px 10px;margin:8px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.ol-codein{font-size:20px;letter-spacing:.35em;text-transform:uppercase;width:11em;max-width:100%}
+.ol-tag{background:var(--hi);color:var(--acc);border-radius:3px;padding:0 6px;font-size:11px;text-transform:uppercase;letter-spacing:.06em;font-weight:700}
+.ol-badge{background:var(--acc2);color:#221500;border-radius:8px;padding:0 6px;font-size:11px;font-weight:700;font-style:normal;margin-left:4px}
+
+.olobby{position:fixed;inset:0;z-index:60;display:none;flex-direction:column;background:radial-gradient(1000px 520px at 15% 0,#173a3a 0,#0d141c 62%);overflow:hidden}
+.ol-head{display:flex;align-items:center;gap:18px;padding:14px 20px;border-bottom:1px solid var(--line);background:rgba(10,16,23,.7);flex-wrap:wrap}
+.ol-codebox{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ol-lbl{color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.12em}
+.ol-code{font-size:34px;letter-spacing:.22em;color:var(--acc);line-height:1;padding:4px 14px;border:1px dashed #1d6b60;border-radius:6px;background:#0a1a1c;user-select:all}
+.ol-title{flex:1;min-width:160px} .ol-title b{font-size:17px}
+.ol-hbtns{display:flex;gap:8px;align-items:center} .ol-hbtns .primary{padding:9px 18px;font-size:14px}
+.ol-wait{padding:8px 20px;background:#2b2210;border-bottom:1px solid #4a3a14;color:#ffd27a;font-weight:600}
+.ol-wait.ok{background:#102418;border-color:#1d4a30;color:#7be0a1}
+.ol-tabs{display:none}
+.ol-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(260px,1fr) minmax(360px,1.5fr) minmax(280px,1fr);gap:14px;padding:14px 20px 18px}
+.ol-sec{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px;overflow:auto;min-height:0}
+.ol-sec h3{margin-bottom:10px}
+.ol-chat{display:flex;flex-direction:column}
+.ol-mems{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.ol-mem{display:flex;align-items:center;gap:10px;padding:8px 10px;background:var(--panel2);border:1px solid var(--line);border-radius:6px}
+.ol-mn{flex:1;min-width:0} .ol-mn .muted{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ol-dot{width:10px;height:10px;border-radius:50%;background:#556;flex:none}
+.ol-mem.ready .ol-dot{background:var(--good)} .ol-mem.wait .ol-dot{background:var(--acc2)} .ol-mem.away .ol-dot{background:#6aa7ff} .ol-mem.off .ol-dot{background:#555;opacity:.6} .ol-mem.off{opacity:.65} .ol-mem.idle .ol-dot{background:#9a8cff}
+.ol-st{font-size:12px;color:var(--mut);white-space:nowrap} .ol-mem.ready .ol-st{color:var(--good)} .ol-mem.wait .ol-st{color:var(--acc2)}
+.ol-acts{display:flex;gap:4px}
+.ol-host{margin-top:16px;padding-top:10px;border-top:1px solid var(--line)}
+.ol-hrow{display:flex;gap:8px;align-items:center;margin:8px 0;flex-wrap:wrap} .ol-hrow input[type=text],.ol-hrow input:not([type]){flex:1;min-width:0}
+.ol-hrow label{display:flex;gap:8px;align-items:center}
+.ol-clubs{max-height:calc(100vh - 330px)} .ol-clubs td{vertical-align:middle}
+.ol-chatlog{flex:1;min-height:120px;overflow:auto;display:flex;flex-direction:column;gap:5px;padding:2px 2px 8px}
+.ol-msg{background:var(--panel2);border-radius:8px;padding:6px 10px;max-width:92%;align-self:flex-start;word-break:break-word} .ol-msg b{color:var(--acc);margin-right:4px}
+.ol-msg.me{align-self:flex-end;background:#12332f} .ol-msg.me b{color:#fff}
+.ol-chatform{display:flex;gap:6px;margin-top:6px} .ol-chatform input{flex:1;min-width:0}
+.ol-feed{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px} .ol-feed li{padding:5px 8px;border-left:2px solid var(--line);background:#101a24}
+.ol-sec[data-sec=feed],.ol-sec[data-sec=chat]{} 
+.ol-sec[data-sec=players]{grid-column:1;grid-row:1} .ol-sec[data-sec=clubs]{grid-column:2;grid-row:1} .ol-sec[data-sec=chat]{grid-column:3;grid-row:1} .ol-sec[data-sec=feed]{display:none}
+@media (min-width:1100px){ .ol-body{grid-template-rows:minmax(0,1fr) minmax(0,.7fr)} .ol-sec[data-sec=feed]{display:block;grid-column:1 / 4;grid-row:2} .ol-sec[data-sec=feed] .ol-feed{display:grid;grid-template-columns:1fr 1fr;gap:5px 14px} }
+
+/* in-game bar, between the top bar and the view */
+.onbar{display:flex;align-items:center;gap:10px;padding:5px 12px;background:#0c1d22;border-bottom:1px solid #1d4a45;font-size:12px;flex:none;flex-wrap:wrap}
+.ob-msg{flex:1;min-width:120px;color:#ffd27a}
+.ol-pill{display:inline-flex;align-items:center;gap:6px;border-radius:14px;padding:3px 12px;border-color:#1d6b60;background:#0a1a1c;font-weight:700;letter-spacing:.14em}
+.ol-pill .muted{letter-spacing:0;font-weight:400}
+.ol-live{width:8px;height:8px;border-radius:50%;background:#e8a23a} .ol-live.on{background:var(--good);box-shadow:0 0 6px var(--good)}
+
+@media (max-width:1099px){
+  .ol-tabs{display:flex;border-bottom:1px solid var(--line);background:#0a1017}
+  .ol-tabs button{flex:1;border:0;border-bottom:3px solid transparent;border-radius:0;background:none;padding:12px 4px;min-height:44px}
+  .ol-tabs button.on{border-bottom-color:var(--acc);color:#fff}
+  .ol-body{display:block;padding:10px 14px;overflow:auto;-webkit-overflow-scrolling:touch}
+  .ol-sec{display:none!important;height:100%}
+  .ol-sec.show{display:block!important} .ol-sec.ol-chat.show{display:flex!important}
+  .ol-clubs{max-height:none}
+}
+@media (max-width:760px){
+  .ol-head{padding:10px 12px;gap:8px 12px}
+  .ol-code{font-size:26px;padding:3px 10px}
+  .ol-title{flex-basis:100%;order:3} .ol-hbtns{margin-left:auto}
+  .ol-wait{padding:7px 12px;font-size:12px}
+  .ol-body{padding:10px}
+  .ol-mem{flex-wrap:wrap} .ol-acts{width:100%;justify-content:flex-end}
+  .onbar{padding:5px 10px} .ob-msg{flex-basis:100%;order:5}
+}
+
 /* mobile.css : touch controls + small-screen layout */
 #touchUI{position:fixed;inset:0;z-index:45;pointer-events:none;display:none;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #touchUI .t-zone{position:absolute;left:0;bottom:0;width:46%;height:62%;pointer-events:auto;touch-action:none}
@@ -3172,6 +3239,9 @@ function applyCommand(hid, cmd){
       case 'scout': return cmd.pid!=null? scout(+cmd.pid) : scoutPos(String(cmd.pos), num(cmd.maxAge)||0);
       case 'shortlist': { const i=G.shortlist.indexOf(+cmd.pid); if(i>=0) G.shortlist.splice(i,1); else if(P(cmd.pid)) G.shortlist.push(+cmd.pid); return {ok:true}; }
       case 'takeJob': return takeJob(+cmd.clubId);
+      // a result played on a client's own screen: the host validates the fixture and applies it
+      case 'matchResult': { const f=fxById(cmd.fixture); if(!f||f.res) return {ok:false,msg:'That match has already been played.'}; if(f.h!==u.id&&f.a!==u.id) return {ok:false,msg:'Not your fixture.'};
+        const rs=cmd.res; if(!rs||typeof rs!=='object'||!Number.isFinite(+rs.hs)||!Number.isFinite(+rs.as)||!rs.ps||typeof rs.ps!=='object') return {ok:false,msg:'Bad match result.'}; return finishHumanMatch(f, rs); }
       case 'simMatch': { const f=fxById(cmd.fixture); if(!f||f.res) return {ok:false,msg:'Nothing to sim.'}; if(f.h!==u.id&&f.a!==u.id) return {ok:false,msg:'Not your fixture.'}; return simHumanMatch(f); }
       default: return {ok:false, msg:'Unknown command '+cmd.t};
     }
@@ -3586,7 +3656,7 @@ function newCareer(){
     C().newCareer({clubId:chosen, name, difficulty:TR.Settings.difficulty}); m.close(); view='home'; sub={}; show(); };
 }
 function load(){ try{ C().load(); }catch(e){ alert('The saved career could not be loaded.'); return; } view='home'; sub={}; show(); if(G().sacked) sackedModal(); }
-TR.CareerUI={show, render, newCareer, load, playerModal};
+TR.CareerUI={show, render, newCareer, load, playerModal, matchdayModal, resultModal, get view(){ return view; }, setView(v){ view=v; sub={}; }};
 })();
 
 /* ==== store.js ==== */
@@ -3718,6 +3788,547 @@ const api={enabled, saveRoom, patchRoom, loadRoom, listMyRooms, indexRoom, subsc
 TRn.Cloud=api; if(typeof module!=='undefined') module.exports=api;
 })();
 
+/* ==== net.js ==== */
+// ---------- net.js : host-authoritative networking (PeerJS or loopback) ----------
+// Host: owns the game. Clients send commands, host applies them and broadcasts the new state (per-key diffs, gzip).
+// This file knows nothing about the career: the host is given a `game` adapter (see Net.Host).
+'use strict';
+(function(){
+const Net = TR.Net = {};
+const PREFIX = 'tlr-';
+const ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';      // no I L O 0 1
+Net.PREFIX = PREFIX; Net.PROTO = 1;
+Net.CMDS = ['ready','unready','holiday','back','advance','forceAdvance','setLineup','autoLineup','setTactics','setTraining','offer','terms','respond','answerBid','renew','release','shortlist','upgrade','moveBudget','scout','takeJob','simMatch','matchResult'];
+Net.makeCode = function(n){ n=n||6; let s=''; const a=new Uint32Array(n); (window.crypto||window.msCrypto).getRandomValues(a); for(let i=0;i<n;i++) s+=ALPHA[a[i]%ALPHA.length]; return s; };
+Net.normCode = function(s){ return String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'').replace(/O/g,'').slice(0,8); };
+Net.validCode = function(s){ s=Net.normCode(s); return s.length>=5 && s.length<=6 && [...s].every(c=>ALPHA.indexOf(c)>=0); };
+const rid = ()=>Net.makeCode(10) + Net.makeCode(10);
+const clampStr = (s,n)=>String(s==null?'':s).replace(/[\u0000-\u001f<>]/g,'').trim().slice(0,n);
+const sleep = ms=>new Promise(r=>setTimeout(r,ms));
+
+// ---------- gzip helpers (state frames) ----------
+const CAN_GZ = typeof CompressionStream!=='undefined' && typeof DecompressionStream!=='undefined' && typeof Response!=='undefined';
+async function gz(str){ const cs=new CompressionStream('gzip'); const w=cs.writable.getWriter(); w.write(new TextEncoder().encode(str)); w.close(); return new Uint8Array(await new Response(cs.readable).arrayBuffer()); }
+async function gunz(u8){ const ds=new DecompressionStream('gzip'); const w=ds.writable.getWriter(); w.write(u8); w.close(); return new TextDecoder().decode(await new Response(ds.readable).arrayBuffer()); }
+async function packFrame(str){ if(CAN_GZ && str.length>1500){ try{ return {z:await gz(str)}; }catch(e){} } return {j:str}; }
+async function unpackFrame(m){ if(m.z){ const u=m.z instanceof Uint8Array? m.z : new Uint8Array(m.z.buffer||m.z); return JSON.parse(await gunz(u)); } return JSON.parse(m.j); }
+Net.gz = gz; Net.gunz = gunz;
+
+// ---------- transports ----------
+// conn: {send(obj), close(), open:bool, onData(fn), onClose(fn)}
+function wrapPeerConn(c){
+  const w={ open:false, _q:[], _d:[], _c:[], raw:c, peerId:c.peer,
+    send(o){ if(w.open){ try{ c.send(o); }catch(e){ console.warn('send failed',e); } } else w._q.push(o); },
+    close(){ try{ c.close(); }catch(e){} },
+    onData(f){ w._d.push(f); }, onClose(f){ w._c.push(f); } };
+  const opened=()=>{ w.open=true; for(const o of w._q.splice(0)) try{ c.send(o); }catch(e){} if(w._onOpen) w._onOpen(); };
+  c.on('open', opened); if(c.open) opened();
+  c.on('data', d=>{ for(const f of w._d) f(d); });
+  let closed=false; const cl=()=>{ if(closed) return; closed=true; w.open=false; for(const f of w._c) f(); };
+  c.on('close', cl); c.on('error', cl);
+  return w;
+}
+Net.transports = {
+  peer: {
+    name:'peer',
+    listen(code, h){ let tries=0, peer=null, dead=false; const handle={ code, destroy(){ dead=true; try{ peer&&peer.destroy(); }catch(e){} } };
+      const go=()=>{ if(typeof Peer==='undefined'){ h.onError({type:'nopeer', message:'PeerJS is not loaded'}); return; }
+        peer=new Peer(PREFIX+code, {debug:0});
+        peer.on('open', ()=>{ if(!dead) h.onOpen(code); });
+        peer.on('connection', c=>{ if(dead) return; const w=wrapPeerConn(c); h.onConn(w); });
+        peer.on('disconnected', ()=>{ if(!dead){ try{ peer.reconnect(); }catch(e){} } });
+        peer.on('error', e=>{ if(e.type==='unavailable-id' && !handle.fixed && tries++<8){ try{ peer.destroy(); }catch(x){} code=handle.code=Net.makeCode(); go(); return; } if(e.type==='network'||e.type==='disconnected'||e.type==='socket-error'||e.type==='socket-closed'){ if(h.onWarn) h.onWarn(e); return; } h.onError(e); }); };
+      handle.fixed=!!h.fixed; go(); return handle; },
+    connect(code, h){ let peer=null, dead=false, done=false; const handle={ destroy(){ dead=true; try{ peer&&peer.destroy(); }catch(e){} } };
+      if(typeof Peer==='undefined'){ setTimeout(()=>h.onError({type:'nopeer', message:'PeerJS is not loaded'}),0); return handle; }
+      peer=new Peer({debug:0});
+      const tm=setTimeout(()=>{ if(!done&&!dead){ done=true; h.onError({type:'timeout', message:'Could not reach the room (timed out).'}); handle.destroy(); } }, 15000);
+      peer.on('open', ()=>{ if(dead) return; const c=peer.connect(PREFIX+code, {reliable:true}); const w=wrapPeerConn(c); w._onOpen=()=>{ if(done) return; done=true; clearTimeout(tm); h.onOpen(w); }; });
+      peer.on('error', e=>{ if(done||dead) return; done=true; clearTimeout(tm); h.onError(e); });
+      return handle; }
+  },
+  loopback: null   // filled below
+};
+// in-page hub for tests: Net.Loopback.latency = ms
+const LB = Net.Loopback = { hubs:{}, latency:0, conns:[], reset(){ for(const k in LB.hubs) delete LB.hubs[k]; LB.conns.length=0; }, dropAll(){ for(const c of LB.conns.slice()) c.close(); } };
+function lbPair(){
+  const mk=()=>({ open:true, _d:[], _c:[], _closed:false, peer:null, peerId:'lb-'+Math.random().toString(36).slice(2,8), onData(f){ this._d.push(f); }, onClose(f){ this._c.push(f); } });
+  const a=mk(), b=mk(); a.peer=b; b.peer=a;
+  const send=function(o){ if(this._closed) return; const other=this.peer; let copy; try{ copy=structuredClone(o); }catch(e){ copy=JSON.parse(JSON.stringify(o)); } setTimeout(()=>{ if(!other._closed) for(const f of other._d) f(copy); }, LB.latency); };
+  const close=function(){ if(this._closed) return; this._closed=true; this.open=false; const other=this.peer; const i=LB.conns.indexOf(this); if(i>=0) LB.conns.splice(i,1); setTimeout(()=>{ for(const f of this._c) f(); if(!other._closed){ other._closed=true; other.open=false; for(const f of other._c) f(); } }, 0); };
+  a.send=send; b.send=send; a.close=close; b.close=close; LB.conns.push(a,b); return [a,b];
+}
+Net.transports.loopback = {
+  name:'loopback',
+  listen(code, h){ const handle={ code, destroy(){ delete LB.hubs[handle.code]; for(const c of (handle.conns||[]).slice()) c.close(); }, conns:[] }; if(LB.hubs[code]) code=handle.code=Net.makeCode(); LB.hubs[code]=h; h._handle=handle; setTimeout(()=>h.onOpen(handle.code),0); return handle; },
+  connect(code, h){ const hub=LB.hubs[code]; const handle={ destroy(){} };
+    setTimeout(()=>{ if(!hub){ h.onError({type:'peer-unavailable', message:'No such room'}); return; } const [c,s]=lbPair(); if(hub._handle) hub._handle.conns.push(s); hub.onConn(s); h.onOpen(c); }, LB.latency);
+    return handle; }
+};
+Net.getTransport = t=> typeof t==='string'? Net.transports[t] : (t||Net.transports.peer);
+
+// ---------- Host ----------
+// game adapter: { snapshot()->plain object, apply(hid,cmd)->res, claim(hid,name,clubId)->{ok,msg}, release(hid)->res, hasHuman(hid)->bool,
+//                 setAway(hid,bool), rename(hid,name), afterApply(hid,cmd,res) }
+Net.Host = function(o){
+  const H=this; H.o=o; H.game=o.game; H.t=Net.getTransport(o.transport); H.hostHid=o.hostHid||'host';
+  H.throttle = o.throttleMs==null? 500 : o.throttleMs; H.awayAfter = o.awayAfterMs==null? 40000 : o.awayAfterMs; H.stale = o.staleMs==null? 25000 : o.staleMs;
+  H.maxPlayers = o.maxPlayers||24;
+  H.room = { code:null, name: clampStr(o.roomName||'Touchline Republic', 40), locked:false, hostHid:H.hostHid };
+  H.members = {}; H.banned = {}; H.chat=[]; H.seq=0; H.last={}; H.dirty=false; H.lastSend=0; H.timer=null; H._q=Promise.resolve(); H.ev={}; H.nid=0; H.started=false;
+  H.members[H.hostHid]={ hid:H.hostHid, name:clampStr(o.name||'Host',24), token:null, conn:null, connected:true, isHost:true, lastSeen:Date.now() };
+};
+Net.Host.prototype = {
+  on(ev,f){ (this.ev[ev]=this.ev[ev]||[]).push(f); return this; },
+  emit(ev,d){ for(const f of (this.ev[ev]||[])) try{ f(d); }catch(e){ console.error('net handler',e); } },
+  start(){ const H=this; return new Promise((res,rej)=>{
+    H.handle=H.t.listen(H.o.code||Net.makeCode(), { fixed:!!H.o.code,
+      onOpen:code=>{ H.room.code=code; H.started=true; H._tick=setInterval(()=>H._sweep(),1000); H.emit('open',code); res(code); },
+      onConn:c=>H._onConn(c), onError:e=>{ H.emit('error',e); rej(e); }, onWarn:e=>H.emit('warn',e) }); }); },
+  stop(){ const H=this; clearInterval(H._tick); clearTimeout(H.timer); for(const m of Object.values(H.members)) if(m.conn){ try{ m.conn.send({t:'closed'}); }catch(e){} } setTimeout(()=>{ for(const m of Object.values(H.members)) if(m.conn) m.conn.close(); if(H.handle) H.handle.destroy(); }, 50); H.started=false; },
+  _onConn(conn){ const H=this; let hid=null; const rate={n:0,t:Date.now()};
+    const guard=setTimeout(()=>{ if(!hid) conn.close(); }, 10000);
+    conn.onData(m=>{ if(!m||typeof m!=='object') return; const now=Date.now(); if(now-rate.t>1000){ rate.t=now; rate.n=0; } if(++rate.n>60) return;
+      if(!hid){ if(m.t!=='hello') return; hid=H._hello(conn,m); if(hid) clearTimeout(guard); return; }
+      const mem=H.members[hid]; if(!mem||mem.conn!==conn) return; mem.lastSeen=now; H._msg(mem,m); });
+    conn.onClose(()=>{ clearTimeout(guard); if(!hid) return; const mem=H.members[hid]; if(mem&&mem.conn===conn){ mem.conn=null; mem.connected=false; mem.discAt=Date.now(); H.emit('members'); H.sendMeta(); } }); },
+  _hello(conn,m){ const H=this; const tok=clampStr(m.token,64); const name=clampStr(m.name,24)||'Manager';
+    if(m.proto!==Net.PROTO){ conn.send({t:'denied',reason:'This room runs a different game version.'}); setTimeout(()=>conn.close(),200); return null; }
+    if(tok.length<8){ conn.send({t:'denied',reason:'Bad join request.'}); setTimeout(()=>conn.close(),200); return null; }
+    if(H.banned[tok]){ conn.send({t:'denied',reason:'You have been removed from this room.'}); setTimeout(()=>conn.close(),200); return null; }
+    let mem=Object.values(H.members).find(x=>x.token===tok); const rejoin=!!mem;
+    if(!mem){ if(H.room.locked){ conn.send({t:'denied',reason:'This room is locked by the host.'}); setTimeout(()=>conn.close(),200); return null; }
+      if(Object.keys(H.members).length>=H.maxPlayers){ conn.send({t:'denied',reason:'The room is full.'}); setTimeout(()=>conn.close(),200); return null; }
+      let hid; do{ hid='p'+Net.makeCode(5).toLowerCase(); }while(H.members[hid]);
+      mem=H.members[hid]={ hid, name, token:tok, conn:null, connected:false, joinedAt:Date.now() }; }
+    else if(name && !H.game.hasHuman(mem.hid)) mem.name=name;
+    if(mem.conn && mem.conn!==conn){ const old=mem.conn; mem.conn=null; try{ old.send({t:'closed',reason:'replaced'}); }catch(e){} setTimeout(()=>old.close(),100); }
+    mem.conn=conn; mem.connected=true; mem.lastSeen=Date.now(); mem.needFull=true; mem.discAt=0;
+    if(mem.netAway){ mem.netAway=false; try{ H.game.setAway(mem.hid,false); }catch(e){} }
+    conn.send({t:'welcome', hid:mem.hid, code:H.room.code, room:H._roomInfo(), rejoined:rejoin, hasClub:H.game.hasHuman(mem.hid), name:mem.name, chat:H.chat.slice(-40), proto:Net.PROTO});
+    H.emit('members'); H.sendMeta(); H.markDirty(true); if(rejoin) H.emit('rejoin',mem.hid);
+    return mem.hid; },
+  _msg(mem,m){ const H=this;
+    switch(m.t){
+      case 'ping': mem.conn.send({t:'pong', ts:m.ts}); break;
+      case 'cmd': { const id=m.id; const cmd=m.cmd; let res;
+        if(!cmd||typeof cmd!=='object'||Net.CMDS.indexOf(cmd.t)<0) res={ok:false,msg:'Unknown command.'};
+        else if(!H.game.hasHuman(mem.hid)) res={ok:false,msg:'Pick a club first.'};
+        else { try{ res=H.game.apply(mem.hid,cmd); }catch(e){ console.error('command failed',cmd.t,e); res={ok:false,msg:'The host could not apply that.'}; } }
+        mem.conn.send({t:'ack', id, res:slim(res)}); H.markDirty(); try{ if(H.game.afterApply) H.game.afterApply(mem.hid,cmd,res); }catch(e){ console.error(e); } H.emit('command',{hid:mem.hid,cmd,res}); break; }
+      case 'claim': { let res; if(H.game.hasHuman(mem.hid)) res={ok:false,msg:'You already manage a club.'}; else { try{ res=H.game.claim(mem.hid,mem.name,+m.clubId); }catch(e){ console.error(e); res={ok:false,msg:'Could not take that club.'}; } }
+        mem.conn.send({t:'claimed', res:slim(res)}); H.markDirty(); H.emit('members'); H.sendMeta(); if(res&&res.ok) H.emit('claim',{hid:mem.hid,clubId:+m.clubId}); break; }
+      case 'rename': { const n=clampStr(m.name,24); if(n){ mem.name=n; try{ H.game.rename&&H.game.rename(mem.hid,n); }catch(e){} H.sendMeta(); H.markDirty(); H.emit('members'); } break; }
+      case 'chat': { const txt=clampStr(m.text,300); if(txt) H.say(mem.hid,txt); break; }
+      case 'resync': mem.needFull=true; H.markDirty(true); break;
+      case 'bye': { if(m.release){ try{ H.game.release(mem.hid); }catch(e){} H.markDirty(); } if(m.forget){ delete H.members[mem.hid]; } mem.conn&&mem.conn.close(); H.emit('members'); H.sendMeta(); break; }
+    } },
+  _sweep(){ const H=this; const now=Date.now();
+    for(const mem of Object.values(H.members)){ if(mem.isHost) continue;
+      if(mem.conn && now-mem.lastSeen>H.stale){ try{ mem.conn.close(); }catch(e){} }
+      if(!mem.conn && mem.discAt && !mem.netAway && now-mem.discAt>H.awayAfter && H.game.hasHuman(mem.hid)){ mem.netAway=true; try{ H.game.setAway(mem.hid,true); }catch(e){ console.error(e); } H.markDirty(); H.emit('members'); H.sendMeta(); try{ if(H.game.afterApply) H.game.afterApply(mem.hid,{t:'away'},{ok:true}); }catch(e){} } } },
+  _roomInfo(){ return { code:this.room.code, name:this.room.name, locked:this.room.locked, hostHid:this.hostHid }; },
+  exportMembers(){ return Object.values(this.members).filter(m=>!m.isHost).map(m=>({hid:m.hid,name:m.name,token:m.token})); },
+  restoreMembers(list){ for(const m of (list||[])) if(m&&m.hid&&m.token&&!this.members[m.hid]) this.members[m.hid]={hid:m.hid,name:clampStr(m.name,24),token:m.token,conn:null,connected:false,discAt:Date.now(),joinedAt:Date.now()}; },
+  membersList(){ return Object.values(this.members).map(m=>({ hid:m.hid, name:m.name, connected:!!m.connected, host:!!m.isHost, netAway:!!m.netAway })); },
+  _each(f){ for(const m of Object.values(this.members)) if(m.conn&&m.conn.open) try{ f(m); }catch(e){} },
+  sendMeta(){ const msg={t:'meta', room:this._roomInfo(), members:this.membersList()}; this._each(m=>m.conn.send(msg)); },
+  say(hid,text){ const mem=this.members[hid]; const msg={ id:++this.nid, hid, from:mem?mem.name:'?', text, ts:Date.now() }; this.chat.push(msg); if(this.chat.length>120) this.chat.shift(); this._each(m=>m.conn.send({t:'chat', m:msg})); this.emit('chat',msg); return msg; },
+  // admin
+  kick(hid, ban){ const H=this; const mem=H.members[hid]; if(!mem||mem.isHost) return false; if(ban&&mem.token) H.banned[mem.token]=1;
+    try{ H.game.release(hid); }catch(e){} if(mem.conn){ try{ mem.conn.send({t:'kicked', ban:!!ban}); }catch(e){} const c=mem.conn; setTimeout(()=>c.close(),150); } delete H.members[hid]; H.markDirty(); H.emit('members'); H.sendMeta(); H.say(H.hostHid, `${mem.name} was ${ban?'banned':'removed'} from the room.`); return true; },
+  lock(b){ this.room.locked=!!b; this.sendMeta(); this.emit('members'); },
+  setRoomName(n){ this.room.name=clampStr(n,40)||this.room.name; this.sendMeta(); this.emit('members'); },
+  setHostName(n){ const m=this.members[this.hostHid]; m.name=clampStr(n,24)||m.name; this.sendMeta(); },
+  // state sync
+  markDirty(now){ const H=this; H.dirty=true; if(H.timer) return; const wait=now? 0 : Math.max(0, H.throttle-(Date.now()-H.lastSend)); H.timer=setTimeout(()=>{ H.timer=null; H.flush(); }, wait); },
+  flush(){ const H=this; if(!H.dirty && !Object.values(H.members).some(m=>m.needFull&&m.conn)) return Promise.resolve(); H.dirty=false; H.lastSend=Date.now();
+    H._q=H._q.then(()=>H._broadcast()).catch(e=>console.error('broadcast failed',e)); return H._q; },
+  async _broadcast(){ const H=this; const targets=Object.values(H.members).filter(m=>m.conn&&m.conn.open); if(!targets.length){ return; }
+    const snap=H.game.snapshot(); const strs={}; const changed=[]; for(const k in snap){ const s=JSON.stringify(snap[k]); strs[k]=s; if(H.last[k]!==s) changed.push(k); } for(const k in H.last) if(!(k in strs)) changed.push(k); H.last=strs;
+    const needFull=targets.filter(m=>m.needFull), others=targets.filter(m=>!m.needFull);
+    if(changed.length) H.seq++;
+    const build=(keys,full)=>'{"seq":'+H.seq+',"full":'+full+',"keys":{'+keys.filter(k=>k in strs).map(k=>JSON.stringify(k)+':'+strs[k]).join(',')+'}'+(full?'':',"drop":'+JSON.stringify(keys.filter(k=>!(k in strs))))+'}';
+    if(needFull.length){ const f=await packFrame(build(Object.keys(strs),true)); for(const m of needFull){ m.needFull=false; if(m.conn&&m.conn.open) m.conn.send(Object.assign({t:'state'},f)); } }
+    if(changed.length && others.length){ const f=await packFrame(build(changed,false)); for(const m of others) if(m.conn&&m.conn.open) m.conn.send(Object.assign({t:'state'},f)); }
+    H.emit('broadcast',{seq:H.seq,changed}); }
+};
+function slim(res){ try{ const s=JSON.stringify(res||{}); if(s.length>4000) return {ok:!!(res&&res.ok), msg:res&&res.msg}; return JSON.parse(s); }catch(e){ return {ok:!!(res&&res.ok), msg:res&&res.msg}; } }
+
+// ---------- Client ----------
+Net.Client = function(o){
+  const C=this; C.o=o; C.t=Net.getTransport(o.transport); C.code=Net.normCode(o.code); C.name=clampStr(o.name,24)||'Manager';
+  C.storage = o.storage===undefined? (function(){ try{ return window.localStorage; }catch(e){ return null; } })() : o.storage;
+  C.token = o.token || (C.storage && C.storage.getItem('tlr_tok_'+C.code)) || rid(); if(C.storage) try{ C.storage.setItem('tlr_tok_'+C.code, C.token); }catch(e){}
+  C.ev={}; C.raw={}; C.seq=0; C.hid=null; C.conn=null; C.status='idle'; C.pending={}; C.nid=0; C.members=[]; C.room=null; C.chat=[]; C.retries=0; C.maxRetries=o.maxRetries==null? 8 : o.maxRetries; C.manual=false; C._rx=Promise.resolve();
+};
+Net.Client.prototype = {
+  on(ev,f){ (this.ev[ev]=this.ev[ev]||[]).push(f); return this; },
+  emit(ev,d){ for(const f of (this.ev[ev]||[])) try{ f(d); }catch(e){ console.error('net handler',e); } },
+  connect(){ const C=this; C.status='connecting'; C.emit('status',C.status);
+    return new Promise((res,rej)=>{ let settled=false; const fail=e=>{ if(settled) return; settled=true; rej(e); };
+      C._first={res:v=>{ if(!settled){ settled=true; res(v); } }, rej:fail}; C._try(); }); },
+  _try(){ const C=this; if(C.handle) try{ C.handle.destroy(); }catch(e){}
+    C.handle=C.t.connect(C.code, { onOpen:conn=>{ C.conn=conn; C.retries=0; conn.onData(m=>C._rx=C._rx.then(()=>C._onMsg(m)).catch(e=>console.error('rx',e))); conn.onClose(()=>C._closed(conn));
+        conn.send({t:'hello', name:C.name, token:C.token, proto:Net.PROTO}); C._beat(); },
+      onError:e=>{ const msg = e.type==='peer-unavailable'? 'No room with that code. Check the code and that the host is online.' : (e.message||String(e.type||e)); if(C._first && C.status==='connecting' && !C.hid){ C.status='failed'; C.emit('status',C.status); C._first.rej(new Error(msg)); C._first=null; } else C._retry(); } }); },
+  _beat(){ const C=this; clearInterval(C._hb); C._hb=setInterval(()=>{ if(C.conn&&C.conn.open) C.conn.send({t:'ping',ts:Date.now()}); }, C.o.heartbeatMs||4000); },
+  _closed(conn){ const C=this; if(conn!==C.conn) return; C.conn=null; clearInterval(C._hb); for(const id in C.pending){ C.pending[id]({ok:false,msg:'Disconnected from the room.'}); delete C.pending[id]; }
+    if(C.manual||C.status==='denied'||C.status==='kicked'||C.status==='failed') return; C.status='reconnecting'; C.emit('status',C.status); C._retry(); },
+  _retry(){ const C=this; if(C.manual) return; if(C.retries>=C.maxRetries){ C.status='lost'; C.emit('status',C.status); return; } const d=Math.min(8000, 800*Math.pow(1.6,C.retries++)); C.status='reconnecting'; C.emit('status',C.status); clearTimeout(C._rt); C._rt=setTimeout(()=>C._try(), C.o.retryMs==null? d : C.o.retryMs); },
+  async _onMsg(m){ const C=this; if(!m||typeof m!=='object') return;
+    switch(m.t){
+      case 'welcome': C.hid=m.hid; C.room=m.room; C.chat=m.chat||[]; C.hasClub=m.hasClub; C.name=m.name||C.name; C.status='online'; C.emit('status',C.status); C.emit('welcome',m); if(C._first){ C._first.res(m); C._first=null; } break;
+      case 'denied': C.status='denied'; C.deniedReason=m.reason; C.emit('status',C.status); C.emit('denied',m.reason); if(C._first){ C._first.rej(new Error(m.reason)); C._first=null; } break;
+      case 'kicked': C.status='kicked'; C.manual=true; C.emit('status',C.status); C.emit('kicked',m); break;
+      case 'closed': if(m.reason==='replaced'){ C.status='denied'; C.manual=true; C.emit('status',C.status); C.emit('denied','This room was opened in another tab.'); } break;
+      case 'meta': C.room=m.room; C.members=m.members; C.emit('meta',m); break;
+      case 'chat': C.chat.push(m.m); if(C.chat.length>120) C.chat.shift(); C.emit('chat',m.m); break;
+      case 'ack': { const f=C.pending[m.id]; if(f){ delete C.pending[m.id]; f(m.res); } break; }
+      case 'claimed': C.emit('claimed',m.res); break;
+      case 'pong': C.rtt=Date.now()-m.ts; break;
+      case 'state': { let d; try{ d=await unpackFrame(m); }catch(e){ console.error('bad state frame',e); C.send({t:'resync'}); return; }
+        if(d.full){ C.raw={}; } else if(d.seq!==C.seq && d.seq!==C.seq+1 && C.seq){ C.send({t:'resync'}); return; }
+        Object.assign(C.raw,d.keys); if(d.drop) for(const k of d.drop) delete C.raw[k]; C.seq=d.seq; C.emit('state',{ raw:C.raw, seq:C.seq, full:d.full, keys:Object.keys(d.keys) }); break; }
+    } },
+  send(o){ if(this.conn&&this.conn.open){ this.conn.send(o); return true; } return false; },
+  cmd(cmd, timeoutMs){ const C=this; return new Promise(res=>{ const id=++C.nid; let done=false; const f=r=>{ if(done) return; done=true; res(r); }; C.pending[id]=f; if(!C.send({t:'cmd',id,cmd})){ delete C.pending[id]; f({ok:false,msg:'Not connected to the room.'}); return; } setTimeout(()=>{ if(C.pending[id]){ delete C.pending[id]; f({ok:false,msg:'The host did not answer.'}); } }, timeoutMs||12000); }); },
+  claim(clubId){ const C=this; return new Promise(res=>{ const f=r=>{ C.ev.claimed=(C.ev.claimed||[]).filter(x=>x!==f); res(r); }; C.on('claimed',f); if(!C.send({t:'claim',clubId})){ res({ok:false,msg:'Not connected.'}); } setTimeout(()=>res({ok:false,msg:'The host did not answer.'}),12000); }); },
+  say(text){ return this.send({t:'chat',text}); },
+  rename(name){ this.name=clampStr(name,24)||this.name; return this.send({t:'rename',name:this.name}); },
+  leave(release){ const C=this; C.manual=true; clearInterval(C._hb); clearTimeout(C._rt); if(C.conn){ C.send({t:'bye', release:!!release, forget:!!release}); const c=C.conn; setTimeout(()=>{ try{ c.close(); }catch(e){} if(C.handle) try{ C.handle.destroy(); }catch(e){} }, 120); } else if(C.handle) try{ C.handle.destroy(); }catch(e){} C.status='left'; if(release&&C.storage) try{ C.storage.removeItem('tlr_tok_'+C.code); }catch(e){} }
+};
+})();
+
+/* ==== online.js ==== */
+// ---------- online.js : glue between the career layer and net.js ----------
+// Host: runs the real career, applies client commands, auto-advances when everybody is ready.
+// Client: keeps a local COPY of the host state (loadCareer) for the existing UI; mutating career calls are
+// predicted locally and sent to the host as commands; the next state from the host overwrites the copy.
+'use strict';
+(function(){
+const Net = TR.Net; const C0 = ()=>TR.Career;
+const O = TR.Online = { role:null, net:null, code:null, hid:null, status:'idle', transport:null, listeners:{}, lastMsg:null };
+O.on=(ev,f)=>{ (O.listeners[ev]=O.listeners[ev]||[]).push(f); };
+O.off=(ev,f)=>{ O.listeners[ev]=(O.listeners[ev]||[]).filter(x=>x!==f); };
+O.emit=(ev,d)=>{ for(const f of (O.listeners[ev]||[])) try{ f(d); }catch(e){ console.error('online handler',e); } };
+const LS='tlr_last';
+const lsGet=k=>{ try{ return JSON.parse(localStorage.getItem(k)||'null'); }catch(e){ return null; } };
+const lsSet=(k,v)=>{ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} };
+O.lastRoom=()=>lsGet(LS);
+O.forgetLast=()=>{ try{ localStorage.removeItem(LS); }catch(e){} };
+const G=()=>C0().G;
+const myHid=()=>O.hid;
+const toast=m=>{ if(TR.UI&&TR.UI.toast) TR.UI.toast(m); };
+
+// ================= shared helpers =================
+let orig=null;           // original TR.Career functions while hooks are installed
+function clubFree(cid){ return !C0().humanOf(cid); }
+// the fixture of my club that is waiting to be played on the pending day (null if none)
+O.myPendingFixture=function(){ const g=G(); if(!g||!g.pendingDay||!g.humans[g.persp]) return null; const me=C0().me(); if(!me||g.humans[g.persp].away) return null;
+  return g.fixtures.find(f=>f.week===g.pendingDay.week && f.day===g.pendingDay.day && !f.res && (f.h===me.id||f.a===me.id))||null; };
+const syncSig=()=>{ const g=G(); if(!g) return ''; const hs=Object.values(g.humans).map(h=>h.hid+':'+(h.ready?1:0)+(h.away?'a':'')+':'+(h.clubId!=null?h.clubId:'')).join(','); const me=g.humans[g.persp];
+  return [g.year,g.week,g.stage,g.pendingDay?g.pendingDay.day:'-',g.inbox.length,(g.offers||[]).map(o=>o.id+o.status).join(''),hs,(g.feed||[]).length,me&&me.ready,g.sacked].join('|'); };
+let lastSig='';
+const matchActive=()=>{ const l=document.getElementById('matchLayer'); return !!l && l.style.display==='block'; };
+const typing=()=>{ const a=document.activeElement; return a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && !!a.closest('#view'); };
+const inGame=()=>{ const app=document.getElementById('app'); const g=G(); return !!app && app.style.display!=='none' && !!g && !!g.humans[g.persp] && O.status==='online'; };
+let shown={};
+// UI refresh after any change of the shared state (host or client)
+O.uiSync=function(force){ O.emit('change');
+  if(!inGame()||matchActive()) return; const sig=syncSig();
+  if((force||sig!==lastSig) && !typing() && TR.CareerUI){ lastSig=sig; TR.CareerUI.render(); }
+  const g=G(); if(g.pendingDay){ const f=O.myPendingFixture(); if(f){ const key=`${g.year}-${g.week}-${g.pendingDay.day}-${f.id}`; if(!shown[key]){ shown[key]=1; setTimeout(()=>{ if(matchActive()||!G().pendingDay) return; if(f.hvh && f.a===C0().me().id) O.waitModal(f); else if(TR.CareerUI.matchdayModal) TR.CareerUI.matchdayModal(f); },50); } } } };
+O.waitModal=function(f){ const g=G(); const h=C0().club(f.h); const hid=C0().humanOf(f.h); const nm=hid&&g.humans[hid]?g.humans[hid].name:'the home manager';
+  const m=TR.UI.modal(`<h2>Match day</h2><p><b>${TR.esc(C0().club(f.h).name)}</b> v <b>${TR.esc(C0().club(f.a).name)}</b> is a manager-v-manager match.</p><p class="muted">${TR.esc(nm)} plays or sims it on their screen and the result appears here. You can also sim it now.</p><div class="m-actions"><button data-a="sim">Quick sim it now</button><button class="primary" data-a="ok">Wait</button></div>`);
+  m.el.querySelector('[data-a=ok]').onclick=()=>m.close(); m.el.querySelector('[data-a=sim]').onclick=()=>{ C0().applyCommand(g.persp,{t:'simMatch',fixture:f.id}); m.close(); }; };
+
+// ================= HOST =================
+function hostAdapter(){ const hostHid=()=>O.hid;
+  return {
+    snapshot:()=>orig.serializeCareer(),
+    apply:(hid,cmd)=>orig.applyCommand(hid,cmd),
+    hasHuman:hid=>!!(G()&&G().humans[hid]),
+    claim:(hid,name,clubId)=>{ if(!orig.club(clubId)) return {ok:false,msg:'Unknown club.'}; if(!clubFree(clubId)) return {ok:false,msg:'That club already has a manager.'}; return orig.addHuman(hid,name,clubId); },
+    release:hid=>{ if(G().humans[hid]) return orig.removeHuman(hid); return {ok:true}; },
+    setAway:(hid,on)=>{ if(!G().humans[hid]) return; if(on) orig.applyCommand(hid,{t:'holiday',weeks:30}); else orig.applyCommand(hid,{t:'back'}); },
+    rename:(hid,name)=>{ const h=G().humans[hid]; if(h){ h.name=name; orig.withHuman(hid,()=>{ G().manager.name=name; }); } },
+    afterApply:(hid,cmd,res)=>{ O.drive(); O.uiSync(); }
+  }; }
+// when everyone is ready (and nothing is pending) the host moves the game on by itself
+O.drive=function(){ const g=G(); if(O.role!=='host'||!g||!g.mp) return; let n=0;
+  while(n++<3 && orig.canAdvance() && !g.pendingDay){ const r=orig.advance(); if((r.matchdays&&r.matchdays.length)||r.matchday||r.seasonEnd||r.sacked) break; if(!orig.canAdvance()) break; }
+  O.net.markDirty(); };
+function installHostHooks(){ const C=C0(); orig={}; for(const k of ['save','advance','finishUserMatch','applyCommand','serializeCareer','canAdvance','withHuman','addHuman','removeHuman']) orig[k]=C[k];
+  orig.club=C.club;
+  const dirty=()=>{ if(O.net) O.net.markDirty(); };
+  C.save=function(){ const r=orig.save.apply(C,arguments); dirty(); return r; };
+  C.advance=function(){ const r=orig.advance.apply(C,arguments); dirty(); setTimeout(()=>O.uiSync(),0); return r; };
+  C.finishUserMatch=function(){ const r=orig.finishUserMatch.apply(C,arguments); dirty(); return r; };
+  C.applyCommand=function(){ const r=orig.applyCommand.apply(C,arguments); dirty(); return r; }; }
+function removeHooks(){ if(!orig) return; const C=C0(); for(const k of ['save','advance','finishUserMatch','applyCommand']) C[k]=orig[k]; orig=null; }
+
+// opts: {name, clubId, seed, difficulty, halfLen, roomName, transport, code}
+O.createRoom=async function(o){
+  if(O.role) throw new Error('Already in a room.'); const C=C0();
+  const hid='host'; const name=(o.name||'The Gaffer').trim().slice(0,24)||'The Gaffer';
+  C.newCareer({clubId:+o.clubId, name, hid, seed:o.seed||20261126, difficulty:o.difficulty==null?1:o.difficulty, halfLen:o.halfLen||240, mp:true});
+  return O._startHost({name, roomName:o.roomName, transport:o.transport, code:o.code, members:o.members, throttleMs:o.throttleMs, awayAfterMs:o.awayAfterMs});
+};
+// resume a hosted career from the local save (same code if the signalling server still lets us have it)
+O.reopenRoom=async function(){ const last=lsGet(LS); if(!last||last.role!=='host') throw new Error('No room to reopen.'); const C=C0(); C.load(); const g=C.G; if(!g||!g.humans[last.hid||'host']) throw new Error('The saved career does not contain that room.');
+  C.setPerspective(last.hid||'host'); return O._startHost({name:last.name, roomName:last.roomName, transport:last.transport, code:last.code, members:lsGet('tlr_members_'+last.code)}); };
+O._startHost=async function(o){
+  installHostHooks(); O.role='host'; O.hid='host'; O.status='connecting';
+  const net=O.net=new Net.Host({ transport:o.transport||'peer', game:hostAdapter(), name:o.name, hostHid:'host', roomName:o.roomName||(o.name+"'s league"), code:o.code, throttleMs:o.throttleMs, awayAfterMs:o.awayAfterMs });
+  if(o.members) net.restoreMembers(o.members);
+  net.on('members',()=>{ lsSet('tlr_members_'+net.room.code, net.exportMembers()); O.emit('members'); O.emit('change'); });
+  net.on('chat',m=>O.emit('chat',m)); net.on('broadcast',()=>O.emit('change'));
+  net.on('command',()=>{ O.emit('change'); }); net.on('claim',()=>{ O.emit('members'); });
+  try{ const code=await net.start(); O.code=code; O.status='online'; O.transport=o.transport||'peer';
+    lsSet(LS,{role:'host', code, name:o.name, roomName:net.room.name, transport:o.transport||'peer', hid:'host', ts:Date.now()});
+    net.markDirty(true); O.emit('status','online'); return code;
+  }catch(e){ removeHooks(); O.role=null; O.net=null; O.status='idle'; throw e; } };
+O.hostClubs=function(){ return G().clubs; };
+
+// ================= CLIENT =================
+const CMD_MAP = { // original career function -> command builder (the function is also run locally as a prediction)
+  makeBid:(pid,fee)=>({t:'offer',kind:'transfer',pid,fee}),
+  loanRequest:(pid,pct)=>({t:'offer',kind:'loan',pid,pct}),
+  completeTransfer:(pid,buyer,fee,wage,yrs)=>({t:'terms',pid,fee,wage,yrs}),
+  signFree:(pid,wage,yrs)=>({t:'terms',pid,fee:0,wage,yrs}),
+  renewContract:(pid,wage,yrs)=>({t:'renew',pid,wage,yrs}),
+  releasePlayer:pid=>({t:'release',pid}),
+  answerBid:(msgId,action,fee)=>({t:'answerBid',msgId,action,fee}),
+  moveBudget:(toWages,amount)=>({t:'moveBudget',toWages,amount}),
+  upgrade:kind=>({t:'upgrade',kind}),
+  scout:pid=>({t:'scout',pid}),
+  scoutPos:(pos,maxAge)=>({t:'scout',pos,maxAge}),
+  takeJob:clubId=>({t:'takeJob',clubId})
+};
+let base=null;   // snapshot of my club/training as last agreed with the host
+function mineSnap(){ const g=G(); if(!g||!g.humans[g.persp]||g.humans[g.persp].clubId==null&&g.humans[g.persp].userClubId==null) return null; const u=C0().me(); if(!u) return null;
+  return { lineup:JSON.stringify(u.lineup), duties:JSON.stringify(u.duties), tac:JSON.stringify(u.tac), training:JSON.stringify(g.training), sl:(g.shortlist||[]).slice() }; }
+// after UI edits that only mutate local objects (lineup, tactics, training, shortlist) + save(): send the differences
+function syncMine(){ if(O.role!=='client'||!O.net||!G()||!G().humans[myHid()]) return; const cur=mineSnap(); if(!cur) return; if(!base){ base=cur; return; }
+  const u=C0().me(), g=G(), net=O.net, p=[];
+  if(cur.lineup!==base.lineup||cur.duties!==base.duties){ if(u.lineup) p.push({t:'setLineup',xi:u.lineup.xi,bench:u.lineup.bench,duties:u.duties}); }
+  if(cur.tac!==base.tac) p.push({t:'setTactics',tac:JSON.parse(cur.tac)});
+  if(cur.training!==base.training){ const t=g.training; p.push({t:'setTraining',focus:t.focus,intensity:t.intensity,indiv:t.indiv}); }
+  for(const id of cur.sl) if(base.sl.indexOf(id)<0) p.push({t:'shortlist',pid:id}); for(const id of base.sl) if(cur.sl.indexOf(id)<0) p.push({t:'shortlist',pid:id});
+  base=cur; for(const c of p) net.cmd(c).then(r=>{ if(r&&!r.ok&&r.msg) toast(r.msg); }); }
+O.syncMine=syncMine;
+function slimRes(res){ try{ return JSON.parse(JSON.stringify(res)); }catch(e){ return {hs:res.hs,as:res.as,pens:res.pens,motm:res.motm,ps:{},events:[]}; } }
+function installClientShim(){ const C=C0(); orig={}; const keys=Object.keys(CMD_MAP).concat(['save','advance','tryAdvance','finishUserMatch','applyCommand','forceAdvance','addHuman','removeHuman']); for(const k of keys) orig[k]=C[k]; orig.saveHook=C.saveHook;
+  for(const k in CMD_MAP){ C[k]=function(){ const cmd=CMD_MAP[k].apply(null,arguments); let r; try{ r=orig[k].apply(C,arguments); }catch(e){ r={ok:false,msg:'Not possible.'}; }
+      if(r&&r.ok===false) return r; syncMine(); O.net.cmd(cmd).then(a=>{ if(a&&a.msg&&!a.ok) toast(a.msg); }); return r; }; }
+  C.applyCommand=function(hid,cmd){ if(hid!==myHid()||!cmd) return {ok:false,msg:'Not your club.'}; if(cmd.t==='forceAdvance'||cmd.t==='advance') { return {ok:false,msg:'The host moves the game on.'}; }
+    {
+      if(cmd.t!=='simMatch'){ try{ orig.applyCommand.call(C,hid,cmd); }catch(e){} }
+      O.net.cmd(cmd).then(a=>{ if(a&&a.msg&&(!a.ok||cmd.t==='respond'||cmd.t==='offer')) toast(a.msg); });
+      if(cmd.t==='autoLineup'||cmd.t==='setLineup'||cmd.t==='setTactics'||cmd.t==='setTraining') base=mineSnap();
+      return {ok:true, canAdvance:C.canAdvance()};
+    } };
+  C.advance=function(){ return {waiting:true, waitingFor:C.waitingFor()}; }; C.tryAdvance=C.advance;
+  C.finishUserMatch=function(f,res){ syncMine(); const fid=f&&typeof f==='object'? f.id : f; const fx=G().fixtures.find(x=>x.id===fid); const rs=slimRes(res);
+    try{ if(fx&&!fx.res) C.applyResult(fx,res); }catch(e){ console.warn('local result',e); }
+    O.net.cmd({t:'matchResult',fixture:fid,res:rs},20000).then(a=>{ if(a&&!a.ok) toast(a.msg||'The host could not take that result.'); }); return {ok:true}; };
+  C.save=function(){ syncMine(); return true; }; C.saveHook=null; }
+function removeClientShim(){ if(!orig) return; const C=C0(); for(const k in orig) if(k!=='saveHook') C[k]=orig[k]; C.saveHook=orig.saveHook; orig=null; base=null; }
+function applyRemoteState(){ const net=O.net; if(!net||!net.raw||!net.raw.clubs||!net.raw.humans) return; const C=C0();
+  const had=!!(G()&&G().humans[myHid()]); const hostRaw=net.raw;
+  C.loadCareer(hostRaw, hostRaw.humans[myHid()]?myHid():undefined);
+  base=mineSnap(); if(!had&&G().humans[myHid()]) O.emit('joinedClub'); O.emit('state'); O.uiSync(); }
+
+// join by code. opts: {code, name, transport}
+O.joinRoom=async function(o){ if(O.role) throw new Error('Already in a room.');
+  const code=Net.normCode(o.code); if(!Net.validCode(code)) throw new Error('Room codes are 5 or 6 letters and numbers.');
+  const net=new Net.Client({ transport:o.transport||'peer', code, name:o.name||'Manager', storage:o.storage, token:o.token, retryMs:o.retryMs, maxRetries:o.maxRetries });
+  O.net=net; O.role='client'; O.code=code; O.transport=o.transport||'peer'; O.status='connecting';
+  net.on('state',()=>applyRemoteState());
+  net.on('meta',()=>{ O.emit('members'); O.emit('change'); }); net.on('chat',m=>O.emit('chat',m));
+  net.on('status',s=>{ O.status = s==='online'?'online': s; if(s==='online') net.send({t:'ping',ts:Date.now()}); O.emit('status',s); });
+  net.on('kicked',m=>{ O.emit('kicked',m); O.cleanup(); });
+  net.on('denied',r=>{ O.emit('denied',r); });
+  try{ const w=await net.connect(); O.hid=w.hid; installClientShim();
+    lsSet(LS,{role:'client', code, name:net.name, transport:O.transport, ts:Date.now()}); O.status='online'; return w;
+  }catch(e){ O.cleanup(); throw e; } };
+O.claimClub=async function(clubId){ const r=await O.net.claim(+clubId); return r; };
+O.cleanup=function(){ if(O.role==='client') removeClientShim(); if(O.role==='host') removeHooks(); O.net=null; O.role=null; O.code=null; O.hid=null; O.status='idle'; lastSig=''; shown={}; O.emit('status','idle'); };
+// leave the room. release: give the club back to the AI (clients) ; host: closes the room and goes on solo
+O.leave=function(release){ const net=O.net; if(!net) return; const role=O.role;
+  if(role==='client'){ net.leave(!!release); O.forgetLast(); const C=C0(); O.cleanup(); }
+  else { const C=C0(); const hids=Object.keys(G().humans).filter(h=>h!==O.hid); net.stop(); removeHooks(); for(const h of hids) C.removeHuman(h); try{ C.save(); }catch(e){} O.forgetLast(); O.net=null; O.role=null; O.code=null; O.hid=null; O.status='idle'; O.emit('status','idle'); } };
+// host: force the game to move on although somebody is not ready
+O.forceContinue=function(){ if(O.role!=='host') return {ok:false,msg:'Only the host can force.'}; const g=G(); const r=orig.applyCommand(O.hid,{t:'forceAdvance'}); O.net.markDirty(); O.uiSync(true); if(r.matchday||g.pendingDay) O.uiSync(); return r; };
+O.sendChat=function(text){ text=String(text||'').trim(); if(!text||!O.net) return; if(O.role==='host') O.net.say(O.hid,text); else O.net.say(text); };
+O.members=function(){ return O.net? (O.role==='host'? O.net.membersList() : (O.net.members||[])) : []; };
+O.room=function(){ return O.net? (O.role==='host'? O.net._roomInfo() : O.net.room) : null; };
+O.chatLog=function(){ return O.net? O.net.chat : []; };
+O.myName=function(){ const m=O.members().find(x=>x.hid===O.hid); return m?m.name:(O.net&&O.net.name)||''; };
+O.waiting=function(){ const g=G(); if(!g||!g.mp) return []; return C0().waitingFor(); };
+})();
+
+/* ==== onlineui.js ==== */
+// ---------- onlineui.js : Play online dialog, lobby, in-game room bar ----------
+'use strict';
+(function(){
+const O=TR.Online, N=TR.Net, esc=TR.esc, fmtMoney=TR.fmtMoney; const C=()=>TR.Career; const G=()=>TR.Career.G;
+const UI={}; TR.OnlineUI=UI;
+let lastEntered=false, lobby=null, tab='clubs', clubDiv=null, lobbyOpen=false, chatSeen=0, unread=0, feedSeen=0;
+const q=(el,s)=>el.querySelector(s);
+const toast=m=>TR.UI.toast(m);
+const DIV=()=>TR.World.DIV_NAMES;
+function copyText(t){ try{ if(navigator.clipboard&&window.isSecureContext){ navigator.clipboard.writeText(t); return true; } }catch(e){} const ta=document.createElement('textarea'); ta.value=t; ta.style.position='fixed'; ta.style.opacity='0'; document.body.appendChild(ta); ta.select(); let ok=false; try{ ok=document.execCommand('copy'); }catch(e){} ta.remove(); return ok; }
+function roomLink(code){ try{ const u=new URL(location.href); u.search='?room='+code; u.hash=''; return u.toString(); }catch(e){ return code; } }
+const kit=c=>`<span class="kit" style="background:${c.kit.home.shirt};border-color:${c.kit.home.shorts}"></span>`;
+function savedName(){ return (TR.Settings.mgr||'').slice(0,24); }
+
+// ================= entry dialog =================
+UI.open=function(prefillCode){
+  const last=O.lastRoom(); const canRejoin=last&&last.role==='client'; const canReopen=last&&last.role==='host'&&C().hasSave();
+  const m=TR.UI.modal(`<h2>Play online</h2><p class="muted" style="margin-top:-4px">Share a room code with friends. Each of you manages a club in the same league; the game moves on when everyone is ready.</p>
+   ${canRejoin?`<div class="ol-note">You were in room <b class="mono">${esc(last.code)}</b>. <button class="small primary" data-a="rejoin">Rejoin</button></div>`:''}
+   ${canReopen?`<div class="ol-note">You hosted room <b class="mono">${esc(last.code)}</b>. <button class="small primary" data-a="reopen">Re-open with my saved career</button></div>`:''}
+   <div class="tabs"><button data-t="join" class="on">Join with a code</button><button data-t="create">Create a room</button></div>
+   <div id="olPane"></div>`);
+  const pane=q(m.el,'#olPane'); let mode='join';
+  const setMode=x=>{ mode=x; m.el.querySelectorAll('[data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===x)); x==='join'? joinPane(pane,m,prefillCode) : createPane(pane,m); };
+  m.el.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>setMode(b.dataset.t));
+  const rj=q(m.el,'[data-a=rejoin]'); if(rj) rj.onclick=async()=>{ m.close(); await UI.rejoin(); };
+  const ro=q(m.el,'[data-a=reopen]'); if(ro) ro.onclick=async()=>{ m.close(); await UI.reopen(); };
+  setMode(prefillCode||!canReopen?'join':'join');
+  return m;
+};
+function joinPane(pane,m,prefill){
+  pane.innerHTML=`<div class="form-row"><label for="olName">Your name</label><input id="olName" maxlength="24" value="${esc(savedName())}" placeholder="Manager name" autocomplete="nickname"></div>
+   <div class="form-row"><label for="olCode">Room code</label><input id="olCode" class="mono ol-codein" maxlength="8" value="${esc(prefill||'')}" placeholder="K7M2QP" autocapitalize="characters" autocomplete="off" spellcheck="false"></div>
+   <div id="olErr" class="bad" role="alert" style="min-height:18px"></div>
+   <div class="m-actions"><button class="primary" id="olGo">Join room</button></div>`;
+  const code=q(pane,'#olCode'), err=q(pane,'#olErr'), go=q(pane,'#olGo');
+  code.oninput=()=>{ code.value=N.normCode(code.value); };
+  const run=async()=>{ err.textContent=''; const name=q(pane,'#olName').value.trim(); if(!name){ err.textContent='Enter your name.'; return; } if(!N.validCode(code.value)){ err.textContent='Room codes are 5 or 6 letters and numbers.'; return; }
+    TR.Settings.mgr=name; TR.saveSettings(); go.disabled=true; go.textContent='Connecting...';
+    try{ await O.joinRoom({code:code.value, name}); m.close(); UI.afterJoin(); }catch(e){ err.textContent=e.message||'Could not join.'; go.disabled=false; go.textContent='Join room'; } };
+  go.onclick=run; pane.onkeydown=e=>{ if(e.key==='Enter') run(); }; setTimeout(()=>{ (prefill? q(pane,'#olName'):code).focus(); },30);
+}
+function createPane(pane,m){
+  const W=TR.World.generate(20261126);
+  const rows=d=>W.clubs.filter(c=>c.div===d).map(c=>({c,s:TR.World.clubStrength(c,W.players)})).sort((a,b)=>b.s-a.s);
+  let chosen=null, dv=0;
+  pane.innerHTML=`<div class="two" style="gap:10px 16px"><div class="form-row"><label for="crName">Your name</label><input id="crName" maxlength="24" value="${esc(savedName())}" placeholder="Manager name"></div>
+   <div class="form-row"><label for="crRoom">Room name</label><input id="crRoom" maxlength="40" placeholder="Sunday League"></div>
+   <div class="form-row"><label for="crDiff">Match difficulty</label><select id="crDiff"><option value=0>Amateur</option><option value=1 selected>Pro</option><option value=2>World Class</option></select></div>
+   <div class="form-row"><label for="crSeed">Nation seed</label><input id="crSeed" type="number" value="20261126" min="1" max="99999999"></div></div>
+   <h4 style="margin-top:10px">Your club</h4>
+   <div class="tabs">${[0,1,2].map(d=>`<button data-d="${d}" class="${d===0?'on':''}">${DIV()[d]}</button>`).join('')}</div><div id="crList" class="scroll" style="max-height:34vh"></div>
+   <div id="crErr" class="bad" role="alert" style="min-height:18px"></div>
+   <div class="m-actions"><button class="primary" id="crGo" disabled>Create room</button></div>`;
+  const list=()=>{ q(pane,'#crList').innerHTML=`<table class="grid sel"><tr><th>Club</th><th class="n">Strength</th><th class="n">Rep</th><th class="n">Balance</th></tr>${rows(dv).map(r=>`<tr data-c="${r.c.id}" tabindex="0" class="${chosen===r.c.id?'on':''}"><td>${kit(r.c)} ${esc(r.c.name)}</td><td class="n">${Math.round(r.s)}</td><td class="n">${r.c.rep}</td><td class="n">${fmtMoney(r.c.balance)}</td></tr>`).join('')}</table>`;
+    pane.querySelectorAll('[data-c]').forEach(r=>{ const pick=()=>{ chosen=+r.dataset.c; pane.querySelectorAll('[data-c]').forEach(x=>x.classList.toggle('on',+x.dataset.c===chosen)); q(pane,'#crGo').disabled=false; }; r.onclick=pick; r.onkeydown=e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); pick(); } }; }); };
+  list(); pane.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{ dv=+b.dataset.d; pane.querySelectorAll('[data-d]').forEach(x=>x.classList.toggle('on',x===b)); list(); });
+  q(pane,'#crGo').onclick=async()=>{ const name=q(pane,'#crName').value.trim()||'The Gaffer'; const err=q(pane,'#crErr'); const go=q(pane,'#crGo'); err.textContent=''; go.disabled=true; go.textContent='Creating room...';
+    TR.Settings.mgr=name; TR.Settings.difficulty=+q(pane,'#crDiff').value; TR.saveSettings();
+    try{ await O.createRoom({name, clubId:chosen, seed:+q(pane,'#crSeed').value||20261126, difficulty:+q(pane,'#crDiff').value, roomName:q(pane,'#crRoom').value.trim()||(name+"'s league")}); m.close(); UI.afterJoin(); }
+    catch(e){ err.textContent=(e&&e.message)||'Could not create the room.'; go.disabled=false; go.textContent='Create room'; } };
+}
+UI.afterJoin=function(){ document.getElementById('title').style.display='none'; chatSeen=O.chatLog().length; feedSeen=(G().feed||[]).length; tab='clubs';
+  const g=G(); if(O.role==='host'&&!lastEntered){ tab='players'; UI.showLobby(); } else if(g&&g.humans[O.hid]){ UI.enterGame(); } else UI.showLobby(); };
+UI.rejoin=async function(){ const last=O.lastRoom(); if(!last||last.role!=='client') return; const el=document.getElementById('title'); toast('Rejoining room '+last.code+'...');
+  try{ await O.joinRoom({code:last.code, name:last.name}); UI.afterJoin(); }catch(e){ O.forgetLast(); TR.UI.modal('<h2>Could not rejoin</h2><p>'+esc(e.message||'The room is not available.')+'</p>'); } };
+UI.reopen=async function(){ try{ await O.reopenRoom(); UI.afterJoin(); }catch(e){ TR.UI.modal('<h2>Could not re-open the room</h2><p>'+esc(e.message||String(e))+'</p><p class="muted">The room code may still be held by the signalling server for a minute. Try again shortly, or create a new room.</p>'); } };
+
+UI.enterGame=function(){ lastEntered=true; hideLobby(); document.getElementById('title').style.display='none'; if(TR.CareerUI){ TR.CareerUI.setView('home'); TR.CareerUI.show(); } ensureBar(); updateBar(); };
+
+// ================= lobby =================
+function memberRows(){
+  const g=G(), mem=O.members(), isHost=O.role==='host'; const rows=[];
+  for(const m of mem){ const h=g.humans[m.hid]; const cid=h?(h.clubId!=null?h.clubId:null):null; const club=cid!=null?C().club(cid):null;
+    let st, cls; if(!m.connected&&!m.host){ st='Offline'; cls='off'; } else if(!h){ st='Choosing a club'; cls='idle'; } else if(h.away){ st='Away'; cls='away'; } else if(h.ready){ st='Ready'; cls='ready'; } else { st='Not ready'; cls='wait'; }
+    if(h&&h.sacked){ st='Sacked'; cls='off'; }
+    rows.push(`<li class="ol-mem ${cls}"><span class="ol-dot"></span><div class="ol-mn"><b>${esc(m.name)}</b>${m.hid===O.hid?' <span class="muted">(you)</span>':''}${m.host?' <span class="ol-tag">host</span>':''}<div class="muted">${club?kit(club)+' '+esc(club.name):'No club yet'}</div></div><span class="ol-st">${st}</span>${isHost&&!m.host?`<span class="ol-acts"><button class="small" data-kick="${esc(m.hid)}" aria-label="Remove ${esc(m.name)}">Kick</button><button class="small danger" data-ban="${esc(m.hid)}" aria-label="Ban ${esc(m.name)}">Ban</button></span>`:''}</li>`); }
+  return rows.join(''); }
+function clubsHtml(){ const g=G(); const mine=g.humans[O.hid]; const free=new Set(C().freeClubs());
+  if(clubDiv==null) clubDiv=0; const W=TR.World;
+  const rows=g.clubs.filter(c=>c.div===clubDiv&&free.has(c.id)).map(c=>({c,s:W.clubStrength(c,g.players)})).sort((a,b)=>b.s-a.s);
+  const taken=g.clubs.filter(c=>c.div===clubDiv&&!free.has(c.id));
+  return `<div class="tabs ol-divs">${[0,1,2].map(d=>`<button data-div="${d}" class="${d===clubDiv?'on':''}">${DIV()[d]}</button>`).join('')}</div>
+   ${mine?'<p class="muted">You already manage a club. Free clubs are shown for reference.</p>':'<p class="muted">Pick a free club to take over. You join the save at its current week.</p>'}
+   <div class="scroll ol-clubs"><table class="grid"><tr><th>Club</th><th class="n">Str</th><th class="n">Pos</th><th class="n">Balance</th><th></th></tr>
+   ${rows.map(r=>`<tr><td>${kit(r.c)} ${esc(r.c.name)}</td><td class="n">${Math.round(r.s)}</td><td class="n">${C().position(r.c.id)}</td><td class="n">${fmtMoney(r.c.balance)}</td><td class="n">${mine?'':`<button class="small primary" data-take="${r.c.id}">Take over</button>`}</td></tr>`).join('')||'<tr><td colspan="5" class="muted">No free clubs in this division.</td></tr>'}</table>
+   ${taken.length?`<div class="muted" style="margin-top:8px">Managed: ${taken.map(c=>esc(c.name)).join(', ')}</div>`:''}</div>`; }
+function chatHtml(){ const log=O.chatLog(); return `<div class="ol-chatlog" id="olLog" role="log" aria-live="polite">${log.map(m=>`<div class="ol-msg ${m.hid===O.hid?'me':''}"><b>${esc(m.from)}</b> <span>${esc(m.text)}</span></div>`).join('')||'<div class="muted">No messages yet. Say hello.</div>'}</div>
+   <form class="ol-chatform" id="olChatForm"><input id="olChatIn" maxlength="300" placeholder="Message the room" aria-label="Chat message" autocomplete="off"><button class="primary" type="submit">Send</button></form>`; }
+function feedHtml(){ const g=G(); const f=(g.feed||[]).slice(0,40); const n=(g.news||[]).slice(0,25);
+  const row=(w,s,t)=>`<li><span class="muted">${s}/${(s+1)%100} wk ${w}</span> ${esc(t)}</li>`;
+  return `<h4>Room</h4><ul class="ol-feed">${f.map(x=>row(x.week,x.season,x.txt)).join('')||'<li class="muted">Nothing yet.</li>'}</ul><h4 style="margin-top:12px">League news</h4><ul class="ol-feed">${n.map(x=>row(x.week,x.season,x.txt)).join('')||'<li class="muted">No news yet.</li>'}</ul>`; }
+function hostPanel(){ if(O.role!=='host') return ''; const room=O.room(); const w=C().waitingFor();
+  return `<div class="ol-host"><h4>Host controls</h4><div class="ol-hrow"><label><input type="checkbox" id="olLock" ${room.locked?'checked':''}> Lock room (no new players)</label></div>
+   <div class="ol-hrow"><input id="olRoomName" maxlength="40" value="${esc(room.name)}" aria-label="Room name"><button class="small" id="olRename">Rename</button></div>
+   <div class="ol-hrow"><button class="small" id="olForce" ${w.length?'':'disabled'}>Force continue${w.length?' (skip '+w.map(h=>esc(G().humans[h].name)).join(', ')+')':''}</button><button class="small danger" id="olClose">Close room</button></div></div>`; }
+function lobbyShell(){ lobby=document.createElement('div'); lobby.id='olobby'; lobby.className='olobby'; lobby.setAttribute('role','dialog'); lobby.setAttribute('aria-label','Online room'); document.body.appendChild(lobby);
+  lobby.addEventListener('click',onLobbyClick); lobby.addEventListener('submit',e=>{ if(e.target.id==='olChatForm'){ e.preventDefault(); const i=q(lobby,'#olChatIn'); O.sendChat(i.value); i.value=''; } });
+  lobby.addEventListener('change',e=>{ if(e.target.id==='olLock') O.net.lock(e.target.checked); }); }
+function onLobbyClick(e){ const b=e.target.closest('button'); if(!b) return; const d=b.dataset;
+  if(d.tab){ tab=d.tab; if(tab==='chat'){ chatSeen=O.chatLog().length; unread=0; } if(tab==='feed') feedSeen=(G().feed||[]).length; renderLobby(); return; }
+  if(d.div!=null){ clubDiv=+d.div; renderLobby(); return; }
+  if(d.take){ b.disabled=true; O.claimClub(+d.take).then(r=>{ if(!r||!r.ok){ toast((r&&r.msg)||'Could not take that club.'); renderLobby(); } else toast(r.msg||'Club taken.'); }); return; }
+  if(d.kick){ if(confirm('Remove this manager from the room? Their club goes back to the AI.')) O.net.kick(d.kick,false); return; }
+  if(d.ban){ if(confirm('Ban this manager? They cannot rejoin this room.')) O.net.kick(d.ban,true); return; }
+  if(b.id==='olCopy'){ toast(copyText(O.code)?'Room code copied':'Copy failed: '+O.code); return; }
+  if(b.id==='olLink'){ toast(copyText(roomLink(O.code))?'Invite link copied':'Copy failed'); return; }
+  if(b.id==='olRename'){ O.net.setRoomName(q(lobby,'#olRoomName').value); toast('Room renamed'); return; }
+  if(b.id==='olForce'){ O.forceContinue(); renderLobby(); if(G().pendingDay) hideLobby(); return; }
+  if(b.id==='olClose'){ if(confirm('Close the room? Other managers are disconnected and their clubs return to the AI. You carry on solo.')){ hideLobby(); O.leave(); removeBar(); TR.UI.title(); } return; }
+  if(b.id==='olEnter'){ UI.enterGame(); return; }
+  if(b.id==='olLeave'){ const keep=confirm('Leave the room but keep your club?\n\nOK = keep my club (you can rejoin later)\nCancel = more options'); if(keep){ doLeave(false); } else if(confirm('Give up your club? It returns to the AI and anyone can take it.')) doLeave(true); return; } }
+function doLeave(release){ hideLobby(); O.leave(release); removeBar(); document.getElementById('app').style.display='none'; TR.UI.title(); }
+function renderLobby(){ if(!lobby||!lobbyOpen) return; const g=G(); if(!g||!O.net){ return; } const room=O.room()||{}; const mine=g.humans[O.hid]; const st=O.status;
+  const active=lobby.contains(document.activeElement)&&document.activeElement.tagName==='INPUT'? document.activeElement.id : null; const inVal=active?document.activeElement.value:null; const sel=active&&document.activeElement.selectionStart;
+  const w=C().waitingFor(); const chatN=O.chatLog().length; const unreadChat=tab==='chat'?0:Math.max(0,chatN-chatSeen);
+  const tabs=[['players','Managers'],['clubs','Clubs'],['chat','Chat'+(unreadChat?` <i class="ol-badge">${unreadChat}</i>`:'')],['feed','Feed']];
+  const sec=(id,html,cls)=>`<section class="ol-sec ${cls||''} ${tab===id?'show':''}" data-sec="${id}">${html}</section>`;
+  lobby.innerHTML=`<div class="ol-head"><div class="ol-codebox"><span class="ol-lbl">Room code</span><b class="ol-code mono" id="olCodeTxt">${esc(O.code||'')}</b><button class="small" id="olCopy">Copy code</button><button class="small" id="olLink">Copy invite link</button></div>
+     <div class="ol-title"><b>${esc(room.name||'Room')}</b>${room.locked?' <span class="ol-tag">locked</span>':''}<div class="muted">${O.role==='host'?'You are the host':'Hosted by '+esc((O.members().find(m=>m.host)||{}).name||'?')} &middot; ${O.members().filter(m=>m.connected||m.host).length} online${st!=='online'?` &middot; <span class="warn">${esc(st==='reconnecting'?'Reconnecting...':st==='lost'?'Connection lost':st)}</span>`:''}</div></div>
+     <div class="ol-hbtns">${mine?'<button class="primary" id="olEnter">'+(lastEntered?'Back to game':'Enter game')+' &#9654;</button>':''}<button class="small" id="olLeave">Leave room</button></div></div>
+   <div class="ol-wait ${w.length?'':'ok'}" role="status">${mine? (w.length? 'Waiting for '+w.map(h=>esc(g.humans[h].name)).join(', ')+' to be ready' : 'Everyone is ready') : 'Pick a club below to join the league'}</div>
+   <nav class="ol-tabs" role="tablist">${tabs.map(t=>`<button role="tab" data-tab="${t[0]}" class="${tab===t[0]?'on':''}" aria-selected="${tab===t[0]}">${t[1]}</button>`).join('')}</nav>
+   <div class="ol-body">${sec('players',`<h3>Managers</h3><ul class="ol-mems">${memberRows()}</ul>${hostPanel()}`)}${sec('clubs',`<h3>Clubs</h3>${clubsHtml()}`)}${sec('chat',`<h3>Chat</h3>${chatHtml()}`,'ol-chat')}${sec('feed',`<h3>News and transfers</h3>${feedHtml()}`)}</div>`;
+  const lg=q(lobby,'#olLog'); if(lg) lg.scrollTop=lg.scrollHeight;
+  if(active){ const el=lobby.querySelector('#'+active); if(el){ el.value=inVal; el.focus(); try{ el.setSelectionRange(sel,sel); }catch(e){} } } }
+UI.showLobby=function(){ if(!lobby) lobbyShell(); lobbyOpen=true; lobby.style.display='flex'; document.getElementById('title').style.display='none'; if(!G().humans[O.hid]) tab='clubs'; else if(!lastEntered && tab==='clubs') tab='players'; renderLobby(); };
+function hideLobby(){ lobbyOpen=false; if(lobby) lobby.style.display='none'; }
+UI.hideLobby=hideLobby;
+UI.lobbyOpen=()=>lobbyOpen;
+
+// ================= in-game bar =================
+function ensureBar(){ let b=document.getElementById('onbar'); if(b) return b; const main=document.getElementById('main'); if(!main) return null; b=document.createElement('div'); b.id='onbar'; b.className='onbar'; const top=document.getElementById('topbar'); main.insertBefore(b, top.nextSibling);
+  b.onclick=e=>{ const x=e.target.closest('button'); if(!x) return; if(x.id==='obForce'){ O.forceContinue(); updateBar(); return; } if(x.id==='obLobby'||x.id==='obCode'){ lastEntered=true; UI.showLobby(); } }; return b; }
+function removeBar(){ const b=document.getElementById('onbar'); if(b) b.remove(); lastEntered=false; }
+function updateBar(){ const b=document.getElementById('onbar'); if(!b||!O.net||!G()) return; const g=G(); const w=C().waitingFor(); const st=O.status; const me=g.humans[O.hid];
+  const online=O.members().filter(m=>m.connected||m.host).length; let msg;
+  if(st!=='online') msg=`<span class="warn">${st==='reconnecting'?'Reconnecting to the room...':st==='lost'?'Connection to the room lost':esc(st)}</span>`;
+  else if(g.pendingDay){ const pend=g.fixtures.filter(f=>f.week===g.pendingDay.week&&f.day===g.pendingDay.day&&!f.res&&(C().humanOf(f.h)||C().humanOf(f.a))); const names=[...new Set(pend.flatMap(f=>[C().humanOf(f.h),C().humanOf(f.a)]).filter(Boolean))].map(h=>g.humans[h].name); msg='Match day: waiting for '+esc(names.join(', ')); }
+  else if(w.length) msg='Waiting for '+esc(w.map(h=>g.humans[h].name).join(', '));
+  else msg='Everyone is ready';
+  b.innerHTML=`<button class="ol-pill" id="obCode" title="Open the room (players, chat, feed)"><span class="ol-live ${st==='online'?'on':''}"></span><span class="mono">${esc(O.code||'')}</span><span class="muted">&middot; ${online} online${unreadNow()?` <i class="ol-badge">${unreadNow()}</i>`:''}</span></button><span class="ob-msg" role="status">${msg}</span>${O.role==='host'&&w.length&&!g.pendingDay?'<button class="small" id="obForce">Force continue</button>':''}<button class="small" id="obLobby">Room</button>`; }
+const unreadNow=()=>Math.max(0,O.chatLog().length-chatSeen);
+UI.updateBar=updateBar;
+
+// ================= wiring =================
+let rt=null; const later=()=>{ if(rt) return; rt=setTimeout(()=>{ rt=null; renderLobby(); updateBar(); },120); };
+O.on('change',later); O.on('members',later); O.on('state',later);
+O.on('chat',()=>{ if(lobbyOpen&&tab==='chat') chatSeen=O.chatLog().length; later(); });
+O.on('status',s=>{ later(); });
+O.on('joinedClub',()=>{ if(lobbyOpen||!document.getElementById('onbar')){ toast('You are now managing '+C().me().name); UI.enterGame(); } });
+O.on('kicked',m=>{ hideLobby(); removeBar(); document.getElementById('app').style.display='none'; TR.UI.title(); TR.UI.modal(`<h2>${m&&m.ban?'Banned':'Removed from the room'}</h2><p>The host has ${m&&m.ban?'banned you from':'removed you from'} the room.</p>`); });
+O.on('denied',r=>{ toast(r||'The room refused the connection'); });
+O.on('status',s=>{ if(s==='lost'){ toast('Connection to the room lost'); } });
+UI.autoRejoin=function(){ const q0=new URLSearchParams(location.search).get('room'); if(q0&&N.validCode(q0)){ setTimeout(()=>UI.open(N.normCode(q0)),50); return true; }
+  const last=O.lastRoom(); if(last&&last.role==='client'&&Date.now()-last.ts<6*3600e3){ UI.rejoin(); return true; } return false; };
+window.addEventListener('load',()=>{ setTimeout(()=>{ if(TR.UI&&TR.Career&&!O.role) UI.autoRejoin(); },300); });
+})();
+
 /* ==== main.js ==== */
 // ---------- main.js : boot, settings, title screen, quick match ----------
 'use strict';
@@ -3741,6 +4352,8 @@ function title(){
     ${hasSave?'<button class="primary" data-a="continue">Continue career</button>':''}
     ${hasCareer?`<button ${hasSave?'':'class="primary"'} data-a="career">New career</button>`:''}
     <button ${hasCareer?'':'class="primary"'} data-a="quick">Quick match</button>
+    ${TR.Online&&TR.Online.role?`<button class="primary" data-a="room">Back to my room (${TR.Online.code})</button>`:''}
+    ${hasCareer&&TR.OnlineUI&&!(TR.Online&&TR.Online.role)?'<button data-a="online">Play online</button>':''}
     ${hasCareer&&TR.Store?'<button data-a="slots">Load game</button>':''}
     ${hasCareer?'<button data-a="import">Import save file</button>':''}
     <button data-a="controls">Controls</button>
@@ -3752,6 +4365,7 @@ function title(){
    <input type="file" id="impFile" accept=".json,.trsave" style="display:none"></div>`;
   el.onclick=e=>{ const b=e.target.closest('button'); if(!b) return; TR.Audio.resume(); TR.Audio.click(); const a=b.dataset.a;
     if(a==='quick') quickMatch(); if(a==='career') TR.CareerUI.newCareer(); if(a==='continue') TR.CareerUI.load();
+    if(a==='online') TR.OnlineUI.open(); if(a==='room') TR.OnlineUI.afterJoin();
     if(a==='slots') TR.Store.slotsModal('title', ()=>TR.CareerUI.load());
     if(a==='controls') modal('<h2>Controls</h2>'+TR.MatchUI.CONTROLS_HTML);
     if(a==='settings') settingsModal();

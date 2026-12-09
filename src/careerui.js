@@ -378,5 +378,5 @@ function newCareer(){
     C().newCareer({clubId:chosen, name, difficulty:TR.Settings.difficulty}); m.close(); view='home'; sub={}; show(); };
 }
 function load(){ try{ C().load(); }catch(e){ alert('The saved career could not be loaded.'); return; } view='home'; sub={}; show(); if(G().sacked) sackedModal(); }
-TR.CareerUI={show, render, newCareer, load, playerModal};
+TR.CareerUI={show, render, newCareer, load, playerModal, matchdayModal, resultModal, get view(){ return view; }, setView(v){ view=v; sub={}; }};
 })();
