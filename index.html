@@ -3855,7 +3855,7 @@ function lbPair(){
   const mk=()=>({ open:true, _d:[], _c:[], _closed:false, peer:null, peerId:'lb-'+Math.random().toString(36).slice(2,8), onData(f){ this._d.push(f); }, onClose(f){ this._c.push(f); } });
   const a=mk(), b=mk(); a.peer=b; b.peer=a;
   const send=function(o){ if(this._closed) return; const other=this.peer; let copy; try{ copy=structuredClone(o); }catch(e){ copy=JSON.parse(JSON.stringify(o)); } setTimeout(()=>{ if(!other._closed) for(const f of other._d) f(copy); }, LB.latency); };
-  const close=function(){ if(this._closed) return; this._closed=true; this.open=false; const other=this.peer; const i=LB.conns.indexOf(this); if(i>=0) LB.conns.splice(i,1); setTimeout(()=>{ for(const f of this._c) f(); if(!other._closed){ other._closed=true; other.open=false; for(const f of other._c) f(); } }, 0); };
+  const close=function(){ if(this._closed) return; this._closed=true; this.open=false; const other=this.peer; const i=LB.conns.indexOf(this); if(i>=0) LB.conns.splice(i,1); for(const f of this._c) f(); setTimeout(()=>{ if(!other._closed){ other._closed=true; other.open=false; for(const f of other._c) f(); } }, 0); };
   a.send=send; b.send=send; a.close=close; b.close=close; LB.conns.push(a,b); return [a,b];
 }
 Net.transports.loopback = {
