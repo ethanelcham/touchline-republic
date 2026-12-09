@@ -102,7 +102,76 @@ table.grid td.n,table.grid th.n{text-align:right} .sel tr{cursor:pointer}
 @keyframes r3p{50%{opacity:.78}}
 .r3-opts{position:absolute;top:44px;right:14px;display:flex;gap:6px;align-items:center;font-size:11px;color:#8aa0b6}
 .r3-opts button{background:rgba(10,16,24,.8);color:#dfe7ef;border:1px solid rgba(255,255,255,.18);border-radius:4px;padding:4px 8px;font-size:11px}
-@media(max-width:700px){.r3-sb{font-size:13px;padding:4px 8px;gap:5px}.r3-sb .sc{font-size:15px}.r3-radar{width:112px;height:73px;bottom:auto;top:44px;left:8px}.r3-tick{bottom:96px;font-size:12px}.r3-flash .ft{font-size:24px}.r3-opts{top:84px}.r3-replay{top:120px}.m-topbar{top:6px;right:6px;flex-wrap:wrap;justify-content:flex-end;max-width:46vw}}
+@media(max-width:700px){.r3-sb{top:44px;font-size:13px;padding:4px 8px;gap:5px}.r3-sb .sc{font-size:15px}.r3-rs{top:86px}.r3-radar{width:112px;height:73px;bottom:auto;top:84px;left:8px}.r3-tick{bottom:96px;font-size:12px}.r3-flash{top:38%}.r3-flash .ft{font-size:24px;padding:0}.r3-opts{top:84px;right:8px}.r3-replay{top:164px}.m-topbar{top:6px;right:6px;left:6px;flex-wrap:wrap;justify-content:flex-end}}
+
+/* mobile.css : touch controls + small-screen layout */
+#touchUI{position:fixed;inset:0;z-index:45;pointer-events:none;display:none;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#touchUI .t-zone{position:absolute;left:0;bottom:0;width:46%;height:62%;pointer-events:auto;touch-action:none}
+#touchUI .t-base{position:absolute;width:116px;height:116px;margin:-58px 0 0 -58px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(10,16,24,.28);display:none}
+#touchUI .t-base.on{display:block}
+#touchUI .t-knob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:rgba(255,255,255,.55)}
+#touchUI .t-btns{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));width:230px;height:230px;pointer-events:none}
+#touchUI .t-btn{position:absolute;pointer-events:auto;touch-action:none;border-radius:50%;border:2px solid rgba(255,255,255,.55);background:rgba(13,20,28,.55);color:#fff;font:700 13px/1 system-ui,sans-serif;padding:0;display:flex;align-items:center;justify-content:center;-webkit-tap-highlight-color:transparent}
+#touchUI .t-btn.down{background:rgba(33,199,168,.8);transform:scale(.94)}
+#touchUI .b-shoot{right:0;bottom:0;width:92px;height:92px;font-size:15px;background:rgba(214,69,65,.6)}
+#touchUI .b-pass{right:100px;bottom:6px;width:76px;height:76px;background:rgba(36,110,200,.6)}
+#touchUI .b-through{right:6px;bottom:100px;width:70px;height:70px;background:rgba(33,160,120,.6)}
+#touchUI .b-lob{right:84px;bottom:92px;width:62px;height:62px;background:rgba(200,160,40,.55)}
+#touchUI .b-sprint{right:150px;bottom:166px;width:64px;height:64px}
+#touchUI .b-sw{right:6px;bottom:176px;width:56px;height:56px;font-size:12px}
+#touchUI .b-skill{right:78px;bottom:176px;width:0;height:0;border:0;visibility:hidden}
+#touchUI .b-skill{visibility:visible;width:56px;height:56px;border:2px solid rgba(255,255,255,.55);right:230px;bottom:100px;font-size:12px}
+#touchUI.defending .b-lob{opacity:.35}
+#touchUI .t-pause{position:absolute;pointer-events:auto;top:max(96px,calc(env(safe-area-inset-top) + 88px));right:max(8px,env(safe-area-inset-right));width:46px;height:46px;border-radius:12px;border:2px solid rgba(255,255,255,.5);background:rgba(13,20,28,.6);color:#fff;font:800 16px system-ui;padding:0;touch-action:none}
+@media (max-height:480px){ #touchUI .t-btns{transform:scale(.82);transform-origin:right bottom} #touchUI .t-zone{height:75%} }
+@media (max-width:520px) and (orientation:portrait){ #touchUI .t-zone{width:50%;height:55%} #touchUI .t-btns{transform:scale(.9);transform-origin:right bottom} }
+/* keep the 3D HUD clear of the thumbs while touch controls are up */
+.touch-on .r3-tick{bottom:auto;top:58px;left:max(150px,24%);transform:none;width:min(420px,46vw)}
+.touch-on .r3-radar{bottom:auto;top:10px;left:10px;width:120px;height:78px}
+.touch-on .r3-replay{top:100px}
+
+/* ===== small screens: career UI ===== */
+button,select,input{touch-action:manipulation}
+@media (max-width:720px){
+  html,body{font-size:14px}
+  #app{flex-direction:column-reverse}
+  #side{width:100%;flex-direction:row;border-right:0;border-top:1px solid var(--line);flex:none;padding-bottom:env(safe-area-inset-bottom)}
+  #side .brand,#side .club{display:none}
+  #side nav{display:flex;flex-direction:row;overflow-x:auto;overflow-y:hidden;padding:0;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  #side nav a{flex:none;padding:14px 13px;border-left:0;border-top:3px solid transparent;white-space:nowrap;gap:6px;align-items:center}
+  #side nav a.on{border-top-color:var(--acc)}
+  #side .cont{flex:none;padding:6px;border-left:1px solid var(--line)} #side .cont button{width:auto;padding:10px 14px;white-space:nowrap}
+  #main{min-height:0;flex:1}
+  #topbar{height:auto;min-height:40px;flex-wrap:wrap;gap:4px 10px;padding:6px 10px;font-size:12px}
+  #topbar .sp{display:none} #topbar .date{flex-basis:100%;display:flex;gap:8px;align-items:baseline}
+  #topbar #btnMenu{margin-left:auto}
+  #view{padding:10px}
+  button{min-height:36px} button.small{min-height:32px;padding:4px 10px}
+  select,input{font-size:16px;min-height:36px}
+  .cards,.two{grid-template-columns:1fr}
+  #view .flex{flex-wrap:wrap;gap:8px} #view .flex>.grow{flex:1 1 100%;min-width:0} #view .flex>[style*="width:"]{width:100%!important} #view .scroll{max-height:60vh!important}
+  .form-row{flex-wrap:wrap} .form-row label{min-width:0;flex-basis:100%}
+  .inbox{flex-direction:column;height:auto} .inbox .list{width:100%;max-height:38vh;flex:none} .inbox .read{min-height:200px}
+  .ctl-grid,.tacgrid{grid-template-columns:1fr}
+  .attrs{grid-template-columns:repeat(2,1fr)}
+  .kpi div{min-width:92px;flex:1}
+  .modal-bg{align-items:flex-end} .modal{width:100vw;max-height:92vh;border-radius:14px 14px 0 0;padding:12px;padding-bottom:max(12px,env(safe-area-inset-bottom))}
+  .m-actions{flex-wrap:wrap}
+  #toast{left:10px;right:10px;bottom:70px} 
+  .title{align-items:flex-start;overflow:auto;padding:max(18px,env(safe-area-inset-top)) 0 24px}
+  .title h1{font-size:34px} .title .box{padding:0 14px} .title .flex{flex-direction:column;gap:14px} .title .menu{max-width:none} .title .grow{padding-left:0!important;max-width:none!important}
+  .title .menu button{min-height:46px}
+}
+/* phone landscape: short screens */
+@media (max-height:500px) and (min-width:721px){
+  #side{width:150px} #side .brand,#side .club{display:none} #side nav a{padding:6px 14px}
+  #topbar{height:36px;white-space:nowrap;gap:10px;padding:0 10px;font-size:12px;overflow:hidden} #topbar .pill{display:none} #view{padding:8px 12px}
+  .modal{max-height:96vh;padding:12px} .modal-bg{align-items:center}
+  .title{overflow:auto;align-items:flex-start;padding-top:12px} .title h1{font-size:32px} .title .tag{margin-bottom:10px}
+  .title .menu button{padding:8px 14px}
+  #toast{bottom:8px}
+  button.small{min-height:30px}
+}
 </style>
 <script src="lib/peerjs.min.js"></script>
 <script type="module">
@@ -299,6 +368,7 @@ const MAP = {
 };
 const ACTIONS = Object.keys(MAP);
 const state = {}; ACTIONS.forEach(a=>state[a]={down:false, pressed:false, released:false, held:0});
+const V = {x:0,y:0}; ACTIONS.forEach(a=>V[a]=false); // virtual (touch) inputs, written by touch.js
 let gpIndex = null, gpName='';
 window.addEventListener('keydown', e=>{
   if(TR.Input.active && (e.code.startsWith('Arrow')||e.code==='Space')) e.preventDefault();
@@ -313,6 +383,7 @@ function poll(dt){
   let gp=null; if(gpIndex!==null && navigator.getGamepads){ gp = navigator.getGamepads()[gpIndex]; }
   for(const a of ACTIONS){
     let d = MAP[a].some(k=>keys[k]||taps[k]);
+    if(V[a]) d = true;
     if(gp) d = d || GP[a].some(b=>gp.buttons[b] && gp.buttons[b].pressed);
     const s=state[a]; s.pressed = d && !s.down; s.released = !d && s.down; s.relHeld = s.released ? s.held : 0;
     s.held = d ? s.held + dt : 0; s.down = d;
@@ -321,12 +392,66 @@ function poll(dt){
   let y = (keys.KeyS||keys.ArrowDown?1:0) - (keys.KeyW||keys.ArrowUp?1:0);
   if(gp){ const ax=gp.axes[0]||0, ay=gp.axes[1]||0; if(Math.hypot(ax,ay)>0.25){ x=ax; y=ay; }
     if(gp.buttons[15]&&gp.buttons[15].pressed) x=1; if(gp.buttons[14]&&gp.buttons[14].pressed) x=-1; if(gp.buttons[12]&&gp.buttons[12].pressed) y=-1; if(gp.buttons[13]&&gp.buttons[13].pressed) y=1; }
+  if(Math.hypot(V.x,V.y)>0.05){ x=V.x; y=V.y; }
   for(const k in taps) delete taps[k];
   const m = Math.hypot(x,y); if(m>1){ x/=m; y/=m; }
   TR.Input.ax=x; TR.Input.ay=y;
 }
 function clearEdges(){ for(const a of ACTIONS){ state[a].pressed=false; state[a].released=false; } }
-TR.Input = { s:state, poll, clearEdges, ax:0, ay:0, active:false, keys, get gp(){return gpIndex!==null;} };
+TR.Input = { s:state, virt:V, poll, clearEdges, ax:0, ay:0, active:false, keys, get gp(){return gpIndex!==null;} };
+})();
+
+/* ==== touch.js ==== */
+// ---------- touch.js : on-screen controls for phones (virtual stick + buttons) -> TR.Input.virt ----------
+'use strict';
+(function(){
+if(typeof document==='undefined') return;
+const V=()=>TR.Input.virt;
+const isTouch=()=>{ const s=TR.Settings&&TR.Settings.touchControls; if(s===true||s==='on') return true; if(s===false||s==='off') return false;
+  return (window.matchMedia&&matchMedia('(pointer:coarse)').matches) || 'ontouchstart' in window || navigator.maxTouchPoints>0; };
+let root=null, stick=null, knob=null, btns={}, shown=false, ctx='', stickId=null, sx=0, sy=0;
+const R=58; // stick radius px
+const BTN=[ // name, action, css class
+  ['shoot','shoot','b-shoot'], ['pass','pass','b-pass'], ['through','through','b-through'], ['lob','lob','b-lob'],
+  ['sprint','sprint','b-sprint'], ['sw','sw','b-sw'], ['skill','skill','b-skill']];
+const LABEL={ att:{shoot:'Shoot',pass:'Pass',through:'Through',lob:'Lob',sprint:'Sprint',sw:'Switch',skill:'Skill'},
+              def:{shoot:'Slide',pass:'Switch',through:'Press',lob:'Lob',sprint:'Sprint',sw:'Switch',skill:'Skill'} };
+function build(){
+  root=document.createElement('div'); root.id='touchUI'; root.setAttribute('aria-label','Touch controls');
+  root.innerHTML='<div class="t-zone" id="tZone"><div class="t-base" id="tBase"><div class="t-knob" id="tKnob"></div></div></div><div class="t-btns" id="tBtns"></div><button class="t-pause" id="tPause" aria-label="Pause">II</button>';
+  document.body.appendChild(root);
+  stick=root.querySelector('#tBase'); knob=root.querySelector('#tKnob');
+  const zone=root.querySelector('#tZone'), bx=root.querySelector('#tBtns');
+  for(const [n,a,c] of BTN){ const b=document.createElement('button'); b.className='t-btn '+c; b.dataset.a=a; b.type='button'; b.textContent=LABEL.att[n]; bx.appendChild(b); btns[a]=b; hold(b,a); }
+  hold(root.querySelector('#tPause'),'pause');
+  // virtual stick: floating origin where the thumb lands in the left zone; multitouch-safe via pointer ids
+  zone.addEventListener('pointerdown',e=>{ if(stickId!==null) return; e.preventDefault(); stickId=e.pointerId; zone.setPointerCapture(e.pointerId);
+    const r=zone.getBoundingClientRect(); sx=e.clientX; sy=e.clientY; stick.style.left=(sx-r.left)+'px'; stick.style.top=(sy-r.top)+'px'; stick.classList.add('on'); move(e); });
+  zone.addEventListener('pointermove',e=>{ if(e.pointerId===stickId){ e.preventDefault(); move(e); } });
+  const end=e=>{ if(e.pointerId!==stickId) return; stickId=null; V().x=0; V().y=0; stick.classList.remove('on'); knob.style.transform=''; };
+  zone.addEventListener('pointerup',end); zone.addEventListener('pointercancel',end); zone.addEventListener('lostpointercapture',end);
+  root.addEventListener('contextmenu',e=>e.preventDefault());
+}
+function move(e){ let dx=e.clientX-sx, dy=e.clientY-sy; const m=Math.hypot(dx,dy); if(m>R){ dx=dx/m*R; dy=dy/m*R; }
+  knob.style.transform=`translate(${dx}px,${dy}px)`; const f=Math.hypot(dx,dy)/R; const dz=0.18;
+  if(f<dz){ V().x=0; V().y=0; } else { const k=(f-dz)/(1-dz)/f; V().x=dx/R*k; V().y=dy/R*k; } }
+function hold(b,a){ const ids=new Set(); let t0=0;
+  b.addEventListener('pointerdown',e=>{ e.preventDefault(); b.setPointerCapture(e.pointerId); ids.add(e.pointerId); t0=performance.now(); V()[a]=true; b.classList.add('down'); });
+  const up=e=>{ if(!ids.delete(e.pointerId)) return; if(ids.size) return; const wait=Math.max(0,70-(performance.now()-t0)); // keep a quick tap alive for at least one poll
+    setTimeout(()=>{ if(!ids.size){ V()[a]=false; b.classList.remove('down'); } },wait); };
+  b.addEventListener('pointerup',up); b.addEventListener('pointercancel',up); b.addEventListener('lostpointercapture',up);
+  b.addEventListener('contextmenu',e=>e.preventDefault()); }
+function clearAll(){ const v=V(); v.x=v.y=0; for(const k in v) if(typeof v[k]==='boolean') v[k]=false; stickId=null; if(stick){ stick.classList.remove('on'); knob.style.transform=''; } if(root) root.querySelectorAll('.down').forEach(b=>b.classList.remove('down')); }
+function setShown(on){ if(on===shown) return; if(on&&!root) build(); shown=on; if(root) root.style.display=on?'block':'none'; if(!on) clearAll(); document.body.classList.toggle('touch-on',on); }
+function tick(){ const run=TR.MatchUI&&TR.MatchUI.running;
+  const on=!!(run && run.o && run.o.mode==='play' && !run.paused && !run.done && TR.Input.active && isTouch());
+  setShown(on);
+  if(on){ const M=run.M, cp=M&&M.cp, o=M&&M.ball&&M.ball.owner; const c=(cp&&o&&o.team!==cp.team)?'def':'att';
+    if(c!==ctx){ ctx=c; for(const [n,a] of BTN) btns[a].textContent=LABEL[c][n]; root.classList.toggle('defending',c==='def'); } }
+  setTimeout(tick, on?100:300); }
+window.addEventListener('blur',clearAll);
+window.addEventListener('load',()=>setTimeout(tick,300));
+TR.Touch={ get shown(){return shown;}, isTouch, clear:clearAll };
 })();
 
 /* ==== world.js ==== */
@@ -1499,7 +1624,7 @@ const PL=105, PW=68, GH=2.44, GW=7.32;
 const SKIN=['#f1c9a5','#d9a27a','#b57a4f','#8a5634','#5e3a22','#f5d6bb'];
 const HAIR=['#1a1410','#3b2a1a','#6b4a2a','#d8b56a','#111111','#8c3b1c'];
 const QUALITY={
-  low:  {pr:0.6,  shadows:false, crowd:0.3, tex:1024, label:'LOW'},
+  low:  {pr:0.6,  shadows:false, crowd:0.14, tex:1024, label:'LOW'},
   mid:  {pr:0.9,  shadows:false, crowd:0.65,tex:2048, label:'MID'},
   high: {pr:1.25, shadows:true,  sm:1024, crowd:1, tex:2048, label:'HIGH'},
   ultra:{pr:2,    shadows:true,  sm:2048, crowd:1, tex:4096, label:'ULTRA'}
@@ -1566,7 +1691,7 @@ function skyTexture(night){ return canvasTex(8,256,(g,w,h)=>{ const r=g.createLi
 // ------------------------------------------------------------------ scene (built once)
 function build(){
   T=window.THREE;
-  const renderer=new T.WebGLRenderer({antialias:true, powerPreference:'high-performance'});
+  const renderer=new T.WebGLRenderer({antialias:!((TR.Settings||{}).quality==='low'||isPhone()), powerPreference:'high-performance'});
   renderer.setPixelRatio(1); renderer.shadowMap.type=T.PCFSoftShadowMap;
   renderer.domElement.className='r3-canvas';
   const scene=new T.Scene();
@@ -2006,7 +2131,7 @@ function camera(f, dt, replaying){
   } else if(mode==='end'){
     const dir=attackDir; const H=[24,30,38][zl], back=[20,27,35][zl];
     const lx=clamp(BX,-48,48);
-    pos.set(lx - dir*back, H, clamp(BZ*0.75,-22,22)); look.set(lx + dir*8, 0, BZ*0.9);
+    pos.set(clamp(lx - dir*back,-57,57), H, clamp(BZ*0.75,-22,22)); look.set(lx + dir*8, 0, BZ*0.9);
     hfov = [70,76,84][zl];
   } else if(mode==='tactical'){
     pos.set(clamp(BX,-40,40), [44,56,70][zl], clamp(BZ,-20,20)+[18,22,26][zl]); look.set(clamp(BX,-42,42),0,clamp(BZ,-22,22)); hfov=60;
@@ -2091,7 +2216,7 @@ function hud(f, replaying){
 
 TR.R3={ available, start, stop, render, snap, infoFrom, addPlayers, setCamera, cycleCamera, setQuality, CAMS, QUALITY,
   get busy(){ return !!(V && V.replay && V.replay.on); }, get fps(){ return V? V.fps : 0; }, get quality(){ return S? S.q : null; },
-  get active(){ return !!V; }, skipReplay: endReplay, get camMode(){ return V? V.cam.mode : null; } };
+  get active(){ return !!V; }, get _S(){ return S; }, skipReplay: endReplay, get camMode(){ return V? V.cam.mode : null; } };
 })();
 
 /* ==== matchui.js ==== */
@@ -3374,6 +3499,49 @@ async function slotsModal(mode, onLoaded){ // mode 'title' (load only) or 'caree
   draw(); }
 Object.assign(api,{store:S, saveSlot, autosave, loadSlot, importText, exportFile, pickFile, slotsModal, list:()=>safe(s=>s.list()), remove:id=>safe(s=>s.remove(id)), get backendName(){return S.backend.name;}});
 TRn.Store=api;
+})();
+
+/* ==== cloud.js ==== */
+// ---------- cloud.js : Firebase Realtime Database REST adapter (disabled until window.TR_FIREBASE_CONFIG is set) ----------
+// config: {apiKey, databaseURL}. Anonymous auth via identitytoolkit REST. No SDK, no network unless enabled.
+'use strict';
+(function(){
+const TRn = (typeof window!=='undefined' ? (window.TR=window.TR||{}) : {});
+const cfg=()=> (typeof window!=='undefined' && window.TR_FIREBASE_CONFIG) || null;
+const LS='tr_cloud_auth';
+let auth=null; // {idToken, refreshToken, uid, exp}
+try{ auth=JSON.parse(localStorage.getItem(LS)||'null'); }catch(e){}
+const enabled=()=>{ const c=cfg(); return !!(c&&c.apiKey&&c.databaseURL); };
+const db=()=>cfg().databaseURL.replace(/\/$/,'');
+const okCode=c=>/^[A-Z0-9]{4,8}$/.test(String(c||''));
+async function j(url,opt){ const r=await fetch(url,opt); if(!r.ok) throw new Error('cloud '+r.status); return r.status===204?null:r.json(); }
+async function token(){ if(!enabled()) throw new Error('cloud disabled');
+  if(auth&&auth.exp>Date.now()+60000) return auth.idToken;
+  const k=encodeURIComponent(cfg().apiKey); let d;
+  if(auth&&auth.refreshToken){ try{ d=await j('https://securetoken.googleapis.com/v1/token?key='+k,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'grant_type=refresh_token&refresh_token='+encodeURIComponent(auth.refreshToken)});
+      auth={idToken:d.id_token,refreshToken:d.refresh_token,uid:d.user_id,exp:Date.now()+(+d.expires_in)*1000}; }catch(e){ auth=null; } }
+  if(!auth||auth.exp<=Date.now()){ d=await j('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key='+k,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({returnSecureToken:true})});
+    auth={idToken:d.idToken,refreshToken:d.refreshToken,uid:d.localId,exp:Date.now()+(+d.expiresIn)*1000}; }
+  try{ localStorage.setItem(LS,JSON.stringify(auth)); }catch(e){}
+  return auth.idToken; }
+async function url(path){ return db()+'/'+path+'.json?auth='+encodeURIComponent(await token()); }
+async function uid(){ await token(); return auth.uid; }
+// data: {meta:{name,hostUid,...}, state:<career json string>, members:{uid:{name,clubId}}}. Room creator must include themselves in members.
+async function saveRoom(code,data){ if(!okCode(code)) throw new Error('bad room code'); const me=await uid();
+  const body=Object.assign({},data); body.members=Object.assign({},data.members||{}); if(!body.members[me]) body.members[me]={name:(data.meta&&data.meta.name)||'host'};
+  body.updated=Date.now(); if(body.state && body.state.length>900000) throw new Error('save too large for cloud (limit ~900 KB); use export');
+  return j(await url('rooms/'+code),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); }
+async function patchRoom(code,part){ return j(await url('rooms/'+code),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({updated:Date.now()},part))}); }
+async function loadRoom(code){ if(!okCode(code)) throw new Error('bad room code'); return j(await url('rooms/'+code)); }
+async function listMyRooms(){ const me=await uid(); // index kept at users/<uid>/rooms/<code>=true
+  const idx=await j(await url('users/'+me+'/rooms')); return idx?Object.keys(idx):[]; }
+async function indexRoom(code){ const me=await uid(); return j(await url('users/'+me+'/rooms/'+code),{method:'PUT',headers:{'Content-Type':'application/json'},body:'true'}); }
+// polling subscription: cb(data) on change of "updated"; returns unsubscribe()
+function subscribe(code,cb,ms){ let stop=false,last=-1,t=null;
+  const tick=async()=>{ if(stop) return; try{ const d=await loadRoom(code); if(d&&d.updated!==last){ last=d.updated; cb(d); } }catch(e){ console.warn('cloud poll',e.message); } if(!stop) t=setTimeout(tick,ms||4000); };
+  tick(); return ()=>{ stop=true; clearTimeout(t); }; }
+const api={enabled, saveRoom, patchRoom, loadRoom, listMyRooms, indexRoom, subscribe, uid, okCode};
+TRn.Cloud=api; if(typeof module!=='undefined') module.exports=api;
 })();
 
 /* ==== main.js ==== */

@@ -8,7 +8,7 @@ const PL=105, PW=68, GH=2.44, GW=7.32;
 const SKIN=['#f1c9a5','#d9a27a','#b57a4f','#8a5634','#5e3a22','#f5d6bb'];
 const HAIR=['#1a1410','#3b2a1a','#6b4a2a','#d8b56a','#111111','#8c3b1c'];
 const QUALITY={
-  low:  {pr:0.6,  shadows:false, crowd:0.3, tex:1024, label:'LOW'},
+  low:  {pr:0.6,  shadows:false, crowd:0.14, tex:1024, label:'LOW'},
   mid:  {pr:0.9,  shadows:false, crowd:0.65,tex:2048, label:'MID'},
   high: {pr:1.25, shadows:true,  sm:1024, crowd:1, tex:2048, label:'HIGH'},
   ultra:{pr:2,    shadows:true,  sm:2048, crowd:1, tex:4096, label:'ULTRA'}
@@ -75,7 +75,7 @@ function skyTexture(night){ return canvasTex(8,256,(g,w,h)=>{ const r=g.createLi
 // ------------------------------------------------------------------ scene (built once)
 function build(){
   T=window.THREE;
-  const renderer=new T.WebGLRenderer({antialias:true, powerPreference:'high-performance'});
+  const renderer=new T.WebGLRenderer({antialias:!((TR.Settings||{}).quality==='low'||isPhone()), powerPreference:'high-performance'});
   renderer.setPixelRatio(1); renderer.shadowMap.type=T.PCFSoftShadowMap;
   renderer.domElement.className='r3-canvas';
   const scene=new T.Scene();
@@ -515,7 +515,7 @@ function camera(f, dt, replaying){
   } else if(mode==='end'){
     const dir=attackDir; const H=[24,30,38][zl], back=[20,27,35][zl];
     const lx=clamp(BX,-48,48);
-    pos.set(lx - dir*back, H, clamp(BZ*0.75,-22,22)); look.set(lx + dir*8, 0, BZ*0.9);
+    pos.set(clamp(lx - dir*back,-57,57), H, clamp(BZ*0.75,-22,22)); look.set(lx + dir*8, 0, BZ*0.9);
     hfov = [70,76,84][zl];
   } else if(mode==='tactical'){
     pos.set(clamp(BX,-40,40), [44,56,70][zl], clamp(BZ,-20,20)+[18,22,26][zl]); look.set(clamp(BX,-42,42),0,clamp(BZ,-22,22)); hfov=60;
@@ -600,5 +600,5 @@ function hud(f, replaying){
 
 TR.R3={ available, start, stop, render, snap, infoFrom, addPlayers, setCamera, cycleCamera, setQuality, CAMS, QUALITY,
   get busy(){ return !!(V && V.replay && V.replay.on); }, get fps(){ return V? V.fps : 0; }, get quality(){ return S? S.q : null; },
-  get active(){ return !!V; }, skipReplay: endReplay, get camMode(){ return V? V.cam.mode : null; } };
+  get active(){ return !!V; }, get _S(){ return S; }, skipReplay: endReplay, get camMode(){ return V? V.cam.mode : null; } };
 })();
